@@ -1,0 +1,22 @@
+name: Nightly (trial)
+
+# Throwaway caller of the reusable nightly workflow; a push to `scratch/ci-trial` stands in for the
+# schedule.
+on:
+  push:
+    branches: [scratch/ci-trial]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Repository command to run instead of test:extended
+        type: string
+        default: test:extended
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    uses: oxface/workflows/.github/workflows/nightly.yml@ec9a2267c58976ed522d931b8dfb1b2d586aff49
+    with:
+      target: ${{ inputs.target || 'test:extended' }}

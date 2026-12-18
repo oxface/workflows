@@ -1,0 +1,15 @@
+{
+  "name": "workflows-ci-trial",
+  "private": true,
+  "description": "Throwaway caller of the reusable CI workflow; each script is one repository command.",
+  "scripts": {
+    "build": "dotnet build Trial.slnx",
+    "verify": "dotnet format Trial.slnx --verify-no-changes",
+    "scope": "if [ -n \"$NX_BASE\" ]; then echo \"Scope: affected since $NX_BASE\"; else echo 'Scope: everything'; fi",
+    "test": "npm run scope && dotnet test --project tests/Trial.Tests/Trial.Tests.csproj --no-build --results-directory \"${CI_REPORTS_DIR:-.artifacts/reports}\" --report-xunit-trx",
+    "test:integration": "npm run scope && dotnet test --project tests/Trial.IntegrationTests/Trial.IntegrationTests.csproj --no-build --results-directory \"${CI_REPORTS_DIR:-.artifacts/reports}\" --report-xunit-trx",
+    "test:app": "dotnet run --no-build --project src/Trial.App/Trial.App.csproj -- \"${CI_SHARD_INDEX:-1}/${CI_SHARD_TOTAL:-1}\"",
+    "test:extended": "dotnet test --solution Trial.slnx --no-build",
+    "package": "dotnet pack src/Trial/Trial.csproj --output \"${CI_PACKAGES_DIR:-.artifacts/packages}\" -p:Version=\"${CI_RELEASE_VERSION:-0.0.0-ci}\""
+  }
+}
