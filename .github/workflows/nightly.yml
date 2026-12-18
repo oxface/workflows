@@ -1,0 +1,76 @@
+name: Nightly
+
+# Reusable: builds the default branch and runs one repository command, `test:extended` unless the
+# caller names another (the slow suites: system tests, coverage, performance). The caller owns the
+# schedule and any manual dispatch; docs/adoption.md shows the caller.
+on:
+  workflow_call:
+    inputs:
+      package-manager:
+        description: Node package manager that runs the repository commands, `npm` or `pnpm`.
+        type: string
+        default: npm
+      target:
+        description: Repository command to run after `run build`.
+        type: string
+        default: test:extended
+
+permissions:
+  contents: read
+
+env:
+  ASPIRE_CONTAINER_RUNTIME: docker
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  DOTNET_NOLOGO: 'true'
+  NX_DAEMON: 'false'
+  NX_NO_CLOUD: 'true'
+  PACKAGE_MANAGER: ${{ inputs.package-manager }}
+
+jobs:
+  extended:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: >-
+            nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/*.csproj', '**/*.props', '**/*.targets',
+            '**/packages.lock.json') }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: inputs.package-manager == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Node packages
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm) npm ci --ignore-scripts ;;
+            pnpm) pnpm install --frozen-lockfile ;;
+            *) printf '::error::package-manager must be npm or pnpm, not %s.\n' "$PACKAGE_MANAGER"; exit 1 ;;
+          esac
+      - name: Build
+        run: '"$PACKAGE_MANAGER" run build'
+      - name: Run ${{ inputs.target }}
+        env:
+          CI_REPORTS_DIR: ${{ runner.temp }}/reports
+          TARGET: ${{ inputs.target }}
+        run: '"$PACKAGE_MANAGER" run "$TARGET"'
+      - name: Retain the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-extended-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/reports
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

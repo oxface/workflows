@@ -1,0 +1,172 @@
+name: Release
+
+# Reusable: Release Please keeps the release pull request current, and merging that pull request is
+# the publication decision. The required check already validated the release pull request's head
+# (the CI workflow tests everything on a `release-please--` branch), so nothing is validated again
+# here. This workflow tags the merge through Release Please, selects the tag and, for repositories
+# that ship packages, packs and checks the tagged source.
+#
+# Publishing stays in the caller's own workflow file: nuget.org trusted publishing accepts only a
+# token whose `job_workflow_ref` names a workflow of the publishing repository, and a job in this
+# file carries this file's name. The caller's publish job uses the nuget-publish action of this
+# repository, then publishes the draft GitHub Release (docs/adoption.md shows the caller).
+on:
+  workflow_call:
+    inputs:
+      package-manager:
+        description: Node package manager that runs the repository commands, `npm` or `pnpm`.
+        type: string
+        default: npm
+      package:
+        description: Pack and check the tagged source with `run package`.
+        type: boolean
+        default: false
+      tag:
+        description: Recovery only. An existing release tag to select instead of a new one.
+        type: string
+        default: ''
+    secrets:
+      release-please-token:
+        description: Token for Release Please; the workflow token is used when absent.
+        required: false
+    outputs:
+      tag:
+        description: The selected release tag, or empty when this run releases nothing.
+        value: ${{ jobs.select.outputs.tag }}
+      version:
+        description: The version the tag names, without the prefix.
+        value: ${{ jobs.select.outputs.version }}
+      sha:
+        description: The tagged commit; 40 hexadecimal characters, or 64 in a SHA-256 repository.
+        value: ${{ jobs.select.outputs.sha }}
+      packages-artifact-id:
+        description: The artifact holding the packages of the tagged source, when `package` is set.
+        value: ${{ jobs.package.outputs.artifact-id }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      tag: ${{ steps.release.outputs.release_created == 'true' && steps.release.outputs.tag_name || '' }}
+    steps:
+      - name: Run Release Please
+        id: release
+        uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          token: ${{ secrets.release-please-token || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # A separate job keeps the created tag when failed jobs are rerun: Release Please reports a
+  # release only on the run that creates it.
+  select:
+    needs: release-please
+    if: >-
+      ${{ !cancelled() && needs.release-please.result != 'failure' && github.ref == 'refs/heads/main' &&
+          !github.event.repository.fork &&
+          (github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag) != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.select.outputs.tag }}
+      version: ${{ steps.select.outputs.version }}
+      sha: ${{ steps.select.outputs.sha }}
+    steps:
+      - name: Require a stable release tag of a commit on main
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || needs.release-please.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # `v1.2.3`, or `<component>-v1.2.3` when Release Please includes the component.
+          if [[ ! "$TAG" =~ ^([a-z0-9][a-z0-9.-]*-)?v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            printf '::error::%s does not name a stable release.\n' "$TAG"
+            exit 1
+          fi
+          version="${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.${BASH_REMATCH[4]}"
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq 'select(.object.type == "commit") | .object.sha')
+          # A commit ID has 40 hexadecimal characters, or 64 in a SHA-256 repository.
+          if [[ ! "$sha" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]]; then
+            printf '::error::%s is not a lightweight tag of a commit.\n' "$TAG"
+            exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$sha" --jq .status)
+          if [[ "$status" != identical && "$status" != behind ]]; then
+            printf '::error::%s does not point to a commit on main.\n' "$TAG"
+            exit 1
+          fi
+          printf 'tag=%s\nversion=%s\nsha=%s\n' "$TAG" "$version" "$sha" >> "$GITHUB_OUTPUT"
+          printf -- '- %s at %s\n' "$TAG" "$sha" >> "$GITHUB_STEP_SUMMARY"
+
+  package:
+    needs: select
+    if: inputs.package && needs.select.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+      DOTNET_NOLOGO: 'true'
+      NX_DAEMON: 'false'
+      NX_NO_CLOUD: 'true'
+      PACKAGE_MANAGER: ${{ inputs.package-manager }}
+    steps:
+      # By tag name, which actions/checkout accepts in either object format.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.select.outputs.tag }}
+          persist-credentials: false
+      - name: Require the selected commit
+        env:
+          SHA: ${{ needs.select.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SHA"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - if: inputs.package-manager == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Node packages
+        run: |
+          case "$PACKAGE_MANAGER" in
+            npm) npm ci --ignore-scripts ;;
+            pnpm) pnpm install --frozen-lockfile ;;
+            *) printf '::error::package-manager must be npm or pnpm, not %s.\n' "$PACKAGE_MANAGER"; exit 1 ;;
+          esac
+      # No cache: a release restores from the package sources, not from an earlier run.
+      - name: Pack and check the packages
+        env:
+          CI_PACKAGES_DIR: ${{ runner.temp }}/packages
+          CI_REPORTS_DIR: ${{ runner.temp }}/reports
+          CI_RELEASE_VERSION: ${{ needs.select.outputs.version }}
+        run: '"$PACKAGE_MANAGER" run package'
+      - name: Retain the packages
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ needs.select.outputs.version }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+          retention-days: 30
