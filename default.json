@@ -1,0 +1,95 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Shared dependency policy for Gloaming, Umbrine and FullParty: latest stable versions, proposed weekly, merged by the maintainer. See docs/renovate.md.",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":semanticCommits",
+    ":semanticCommitTypeAll(chore)",
+    ":semanticCommitScope(deps)"
+  ],
+  "timezone": "Etc/UTC",
+  "schedule": ["* 9-23 * * 1"],
+  "prConcurrentLimit": 3,
+  "minimumReleaseAge": "7 days",
+  "packageRules": [
+    {
+      "description": "Majors wait 30 days after release.",
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "30 days"
+    },
+    {
+      "description": "GitHub Actions wait 30 days after release, whatever the update type.",
+      "matchManagers": ["github-actions"],
+      "minimumReleaseAge": "30 days"
+    },
+    {
+      "description": "The .NET release train and the packages built on it move together; a separate PR would not restore. Majors arrive as one separate PR, with the SDK major: the start of the manual retarget.",
+      "matchPackageNames": [
+        "Microsoft.AspNetCore.*",
+        "Microsoft.Bcl.*",
+        "Microsoft.EntityFrameworkCore",
+        "Microsoft.EntityFrameworkCore.*",
+        "Microsoft.Extensions.*",
+        "!Microsoft.Extensions.AI",
+        "!Microsoft.Extensions.AI.*",
+        "Npgsql",
+        "Npgsql.*",
+        "System.Security.Cryptography.*",
+        "dotnet-ef"
+      ],
+      "groupName": "dotnet"
+    },
+    {
+      "description": "SDK feature bands and patches arrive in their own PR; an SDK major joins the .NET major PR, because the tests run on the runtime the SDK installs.",
+      "matchPackageNames": ["dotnet-sdk"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "dotnet"
+    },
+    {
+      "description": "Aspire, majors included (in their own PR).",
+      "matchPackageNames": ["Aspire.*", "CommunityToolkit.Aspire.*"],
+      "groupName": "aspire"
+    },
+    {
+      "description": "No stable release exists, so previews are followed. Delete this rule when a stable version ships.",
+      "matchPackageNames": ["Aspire.Hosting.Keycloak"],
+      "ignoreUnstable": false
+    },
+    {
+      "matchPackageNames": ["OpenTelemetry", "OpenTelemetry.*", "Npgsql.OpenTelemetry"],
+      "groupName": "opentelemetry"
+    },
+    {
+      "matchPackageNames": ["Testcontainers", "Testcontainers.*"],
+      "groupName": "testcontainers"
+    },
+    {
+      "description": "xunit.v3.mtp-v2 pins its assert and extensibility packages to its own exact version.",
+      "matchPackageNames": ["xunit.v3", "xunit.v3.*"],
+      "groupName": "xunit"
+    },
+    {
+      "description": "Nx and its first-party plugins must stay on the same release.",
+      "matchPackageNames": ["nx", "@nx/*"],
+      "groupName": "nx"
+    },
+    {
+      "description": "Minor, patch and digest updates of every action in one PR; majors stay individual.",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
+      "groupName": "github-actions"
+    },
+    {
+      "description": "Formatter upgrades are made deliberately, with the reformat in the same PR.",
+      "matchPackageNames": ["csharpier"],
+      "enabled": false
+    },
+    {
+      "description": "Type definitions stay on the major of the supported Node.js runtime; a maintainer moves them with a runtime upgrade.",
+      "matchPackageNames": ["@types/node"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
+    }
+  ]
+}
