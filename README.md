@@ -2,6 +2,9 @@
 
 Reusable GitHub Actions workflows and the shared Renovate preset for Gloaming, Umbrine and FullParty.
 
+The CI shape, the commands each repository provides, and a caller per repository are in
+[docs/adoption.md](docs/adoption.md).
+
 The repository is public so that public repositories can call its workflows. The agent setup that uses them lives in
 the private `oxface/oxface-agents`.
 
