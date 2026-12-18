@@ -47,8 +47,8 @@
       "groupName": "dotnet"
     },
     {
-      "description": "Aspire, majors included (in their own PR).",
-      "matchPackageNames": ["Aspire.*", "CommunityToolkit.Aspire.*"],
+      "description": "Aspire and its CLI, majors included (in their own PR).",
+      "matchPackageNames": ["Aspire.*", "CommunityToolkit.Aspire.*", "@microsoft/aspire-cli"],
       "groupName": "aspire"
     },
     {
@@ -57,7 +57,8 @@
       "ignoreUnstable": false
     },
     {
-      "matchPackageNames": ["OpenTelemetry", "OpenTelemetry.*", "Npgsql.OpenTelemetry"],
+      "description": "Npgsql.OpenTelemetry versions with Npgsql, so it stays in the .NET group.",
+      "matchPackageNames": ["OpenTelemetry", "OpenTelemetry.*"],
       "groupName": "opentelemetry"
     },
     {
