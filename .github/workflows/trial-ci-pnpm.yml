@@ -1,0 +1,20 @@
+name: CI with pnpm (trial)
+
+# Throwaway caller that runs the reusable CI workflow with pnpm, as Umbrine will; a push to
+# `scratch/ci-trial` stands in for a push to main.
+on:
+  push:
+    branches: [scratch/ci-trial]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  ci:
+    concurrency:
+      group: ci-pnpm-${{ github.sha }}
+      cancel-in-progress: false
+    uses: oxface/workflows/.github/workflows/ci.yml@ec9a2267c58976ed522d931b8dfb1b2d586aff49
+    with:
+      package-manager: pnpm

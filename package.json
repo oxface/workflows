@@ -1,6 +1,7 @@
 {
   "name": "workflows-ci-trial",
   "private": true,
+  "packageManager": "pnpm@12.4.1",
   "description": "Throwaway caller of the reusable CI workflow; each script is one repository command.",
   "scripts": {
     "build": "dotnet build Trial.slnx",
