@@ -293,13 +293,13 @@ runs XP-04's pilot (a one-job workflow that checks out and reads a 64-character 
 | `release-workflow.test.ts`: exact package set and publish shell cases | `run package` | Moved with the package-set check into the command and its own tests |
 | `eng/repository/pull-request-title.test.ts` (102 lines) | `amannn/action-semantic-pull-request` | Deleted: the action checks the title; the `edited` assertion goes with the old trigger |
 | `test-suites.test.ts`, `references.test.ts` and `check-references.ts` | `run verify` | Kept as repository rules; the `lychee` decision (D3) and the Nx spike (CI-06) are other cards |
-| `.github/dependabot.yml` | Renovate preset | Card `t_377f3a0c` |
+| `.github/dependabot.yml` | Renovate preset | Replaced by `.github/renovate.json`, which extends the preset ([renovate.md](renovate.md)) |
 
 ## Umbrine: what happens to each workflow and job
 
 | Today (`origin/main`) | New shape | Disposition |
 | --- | --- | --- |
-| `ci.yml`, pull request types without `edited`, push to `main`, `workflow_dispatch` | CI caller | Kept, reshaped like Gloaming's; `workflow_dispatch` only if the lockfile workflow stays (below) |
+| `ci.yml`, pull request types without `edited`, push to `main`, `workflow_dispatch` | CI caller | Kept, reshaped like Gloaming's; `workflow_dispatch` goes with the lockfile workflow (below) |
 | `ci.yml` job `repository` (deferred name for drafts) | `required` and the caller's draft gate | Replaced by `re-actors/alls-green` |
 | `validation.yml` (reusable job graph) | Reusable `ci.yml` | Replaced |
 | `ci-plan.yml` and `eng/repository/ci/plan.mjs`, `selection.mjs` (path planner, `nrwl/nx-set-shas`) | `NX_BASE` and `NX_HEAD` | Replaced: each command runs `nx affected` when `NX_BASE` is set; `main` and the release pull request run everything |
@@ -316,10 +316,10 @@ runs XP-04's pilot (a one-job workflow that checks out and reads a 64-character 
 | `release.yml` jobs `release-please`, `select` | Reusable `release.yml` | Kept, shared |
 | `release.yml` `select`: validated-run lookup (lines 95-119) | Required check on the release pull request | Deleted: the release pull request's run (everything, on a `release-please--` branch) is the validation, and the ruleset does not let it merge without `ci / required`. Remove `draft-pull-request` from `release-please-config.json`, because a draft runs nothing |
 | `release.yml` job `announce` | Caller `announce` | Kept in the caller |
-| `nuget-lockfiles.yml` (Dependabot lock repair on `pull_request_target`, then dispatches CI) | Renovate | Deleted if card `t_377f3a0c` shows that Renovate refreshes `packages.lock.json`; kept until then, with `workflow_dispatch` on the CI caller so its dispatch still reports `ci / required` |
+| `nuget-lockfiles.yml` (Dependabot lock repair on `pull_request_target`, then dispatches CI) | Renovate | Deleted with `eng/repository/nuget-locks/`: Renovate refreshes `packages.lock.json` itself ([renovate.md](renovate.md#lock-files)) |
 | `eng/repository/workflows/action-pins.test.mjs` | Setting `sha_pinning_required` | Replaced by the repository setting |
 | `eng/repository/workflows/validation-workflow.test.mjs`, `release-workflow.test.mjs`, and the tests of the deleted `ci/*.mjs` | Nothing | Deleted with the YAML and scripts they test |
-| `eng/repository/workflows/dependabot-gloaming.test.mjs`, `.github/dependabot.yml` | Renovate preset | Card `t_377f3a0c` |
+| `eng/repository/workflows/dependabot-gloaming.test.mjs`, `.github/dependabot.yml` | Renovate preset | Replaced by `.github/renovate.json`, which extends the preset and keeps the `Gloaming.*` patch-only rule ([renovate.md](renovate.md)) |
 | `runs-on: ubuntu-26.04` | `ubuntu-latest` | Replaced (CI-101: a label does not pin an image) |
 
 ## Commands each repository adds or changes
