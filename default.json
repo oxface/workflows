@@ -19,12 +19,13 @@
       "minimumReleaseAge": "30 days"
     },
     {
-      "description": "GitHub Actions wait 30 days after release, whatever the update type.",
+      "description": "Actions and reusable workflows wait 30 days after release, whatever the update type.",
       "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "workflow"],
       "minimumReleaseAge": "30 days"
     },
     {
-      "description": "The .NET release train and the packages built on it move together; a separate PR would not restore. Majors arrive as one separate PR, with the SDK major: the start of the manual retarget.",
+      "description": "The .NET release train and the packages built on it move together. Their majors arrive in a separate PR with the SDK major: the start of the manual retarget.",
       "matchPackageNames": [
         "Microsoft.AspNetCore.*",
         "Microsoft.Bcl.*",
@@ -76,8 +77,9 @@
       "groupName": "nx"
     },
     {
-      "description": "Minor, patch and digest updates of every action in one PR; majors stay individual.",
+      "description": "Minor, patch and digest updates of every action and reusable workflow in one PR; majors stay individual.",
       "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action", "workflow"],
       "matchUpdateTypes": ["minor", "patch", "digest", "pin", "pinDigest"],
       "groupName": "github-actions"
     },
