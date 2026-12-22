@@ -1,0 +1,12 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>oxface/workflows"],
+  "packageRules": [
+    {
+      "description": "Callers get an action update only through a release, and Release Please releases a fix but not a chore.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "semanticCommitType": "fix"
+    }
+  ]
+}
