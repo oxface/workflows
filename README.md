@@ -1,6 +1,6 @@
 # oxface/workflows
 
-Reusable GitHub Actions workflows and the shared Renovate preset for Gloaming, Umbrine and FullParty.
+Reusable GitHub Actions workflows and the shared Renovate preset for Gloaming and Umbrine.
 
 The CI shape, the commands each repository provides, and a caller per repository are in
 [docs/adoption.md](docs/adoption.md). The dependency policy, the Renovate configuration each repository adds, and the

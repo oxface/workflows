@@ -1,7 +1,7 @@
 # Renovate
 
-Gloaming, Umbrine and FullParty take dependency updates from [Renovate](https://docs.renovatebot.com/), through the
-Mend Renovate GitHub App, with one shared preset: [`default.json`](../default.json) in this repository. A repository
+Gloaming and Umbrine take dependency updates from [Renovate](https://docs.renovatebot.com/), through the Mend
+Renovate GitHub App, with one shared preset: [`default.json`](../default.json) in this repository. A repository
 extends it as `github>oxface/workflows` and adds its own groups. Renovate opens pull requests; the maintainer reviews
 and merges every one of them. Nothing merges automatically.
 
@@ -173,19 +173,10 @@ One pull request per repository, on its own card:
 `separateMinorPatch` matters for the `Gloaming.*` rules: without it, Renovate offers only the newest version, which is
 a minor once one exists, and the patch-only rule would then propose nothing.
 
-### FullParty
-
-```json
-{
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>oxface/workflows"]
-}
-```
-
 ## The owner's step
 
 Install the [Mend Renovate app](https://github.com/apps/renovate) for the `oxface` account with **Only select
-repositories**: `gloaming`, `umbrine` and `full-party`. Selected repositories run in Interactive mode; an installation
+repositories**: `gloaming` and `umbrine`. Selected repositories run in Interactive mode; an installation
 on all repositories would leave them in Silent mode, which opens nothing. Install once the adoption pull requests have
 merged, or add each repository as its adoption merges: a repository that already has `.github/renovate.json` starts at
 once, while one without it gets an onboarding pull request first. This repository needs no installation, because it is

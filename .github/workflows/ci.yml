@@ -1,8 +1,8 @@
 name: CI
 
-# Reusable validation for Gloaming, Umbrine and FullParty. The caller owns the triggers, the draft
-# gate and the concurrency group (docs/adoption.md shows the caller). This workflow runs only the
-# repository's own commands; docs/adoption.md lists them and what each must do.
+# Reusable validation for repositories built on .NET and Node.js. The caller owns the triggers, the
+# draft gate and the concurrency group (docs/adoption.md shows the caller). This workflow runs only
+# the repository's own commands; docs/adoption.md lists them and what each must do.
 on:
   workflow_call:
     inputs:
@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 env:
-  # Docker is the only container runtime in the three repositories.
+  # Docker is the only container runtime the callers use.
   ASPIRE_CONTAINER_RUNTIME: docker
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   DOTNET_NOLOGO: 'true'
