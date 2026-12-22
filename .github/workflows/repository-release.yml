@@ -1,0 +1,29 @@
+name: Repository release
+
+# This repository's own releases, not for callers, who use release.yml. Release Please keeps a
+# release pull request open; merging it tags the merge commit and publishes the GitHub Release.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repository-release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
