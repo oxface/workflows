@@ -17,21 +17,25 @@ and merges every one of them. Nothing merges automatically.
   the newest one that is old enough.
 - **Three open pull requests per repository.** Everything else waits in the Dependency Dashboard, an issue Renovate
   keeps open in each repository.
+- **Our own workflows** (`oxface/workflows`) skip the wait: a new release is proposed on the next Monday. The pin needs
+  its version comment (`@<sha> # vX.Y.Z`); Renovate never updates a bare SHA.
 - **Commit messages** are `chore(deps): update ...`, so they pass the conventional-commit checks.
 - **Security fixes** come from GitHub's Dependabot alerts. Renovate opens them at once: no schedule, no release age,
-  no pull request limit.
+  no pull request limit ([what they need and don't cover](#security-and-urgent-fixes)).
 - **Groups.** Packages that must move together arrive in one pull request. A group's majors arrive in a second pull
   request of their own (branch `renovate/major-<group>`), so a minor update never waits for a major.
 
 | Group | What it holds |
 | --- | --- |
-| `dotnet` | The .NET release train and the packages built on it (ASP.NET Core, EF Core, `Microsoft.Extensions.*` except the AI packages, `Microsoft.Bcl.*`, Npgsql, `System.Security.Cryptography.*`, `dotnet-ef`), and the SDK major |
+| `dotnet` | The .NET release train and the packages built on it (ASP.NET Core, EF Core, `Microsoft.Extensions.*` except the AI packages, `Microsoft.Bcl.*`, `Microsoft.Data.Sqlite`, Npgsql, `System.Security.Cryptography.*`, `dotnet-ef`), and the SDK major |
+| `agent-framework` | `Microsoft.Agents.AI`, `Microsoft.Extensions.AI`, everything under both, and `OpenAI`. Majors arrive in the same pull request, because an Agent Framework minor can require an evaluation major |
 | `aspire` | `Aspire.*`, `CommunityToolkit.Aspire.*` and the Aspire CLI, majors included |
 | `opentelemetry` | `OpenTelemetry` and `OpenTelemetry.*` |
 | `testcontainers` | `Testcontainers` and `Testcontainers.*` |
 | `xunit` | `xunit.v3` and `xunit.v3.*`: `xunit.v3.mtp-v2` pins its assert and extensibility packages to its own version |
 | `nx` | `nx` and `@nx/*` |
 | `github-actions` | Minor, patch and digest updates of every action and reusable workflow; a major arrives on its own |
+| `oxface-workflows` | The workflows and actions of this repository |
 
 The SDK's feature bands and patches arrive in their own pull request. Its major joins the `dotnet` major pull
 request, because the tests run on the runtime the SDK installs. Renovate does not change `TargetFramework` or code, so
@@ -42,6 +46,45 @@ Not updated: `csharpier`, which is upgraded on purpose with the reformat in the 
 
 Renovate also proposes what Dependabot did not: the Node.js version in `.node-version` and the `engines` range, and
 container images that workflows start as services. Without a group, each dependency gets its own pull request.
+
+**Image versions in C# code** are updated only where a comment on the line above names the image:
+
+```csharp
+// renovate: datasource=docker depName=postgres
+.WithImageTag("18.6")
+```
+
+Renovate takes the first quoted text after the comment as the version, so nothing else in quotes may stand between
+them. Keycloak's own registry gives no publication dates, so its comment names the GitHub releases instead:
+`datasource=github-releases depName=keycloak/keycloak`.
+
+## What the wait does not do
+
+- **A release without a publication date never arrives by itself.** It stays in the Dependency Dashboard until someone
+  ticks it. Images on `mcr.microsoft.com`, such as SQL Server, have no date.
+- **A family can be split.** When some packages of a group are old enough and others are not, Renovate sends the ready
+  ones. The rest join that pull request later, or come in a new one if it has merged. If a family looks incomplete,
+  wait a week before merging.
+- **NuGet packages pulled in indirectly** are not covered by the wait.
+
+## Security and urgent fixes
+
+Security fixes need the dependency graph and Dependabot alerts turned on in the repository, and the Renovate app's
+permission to read the alerts. They do not cover:
+
+- packages that are only pulled in indirectly, for npm, pnpm or NuGet; these need a manual override;
+- updates that a rule turns off: `csharpier`, majors of `@types/node`, and `Gloaming.*` minors and majors in Umbrine.
+
+A security fix also ignores groups: it arrives alone, without the rest of its family.
+
+**An urgent fix that has no advisory** waits like any other release. Tick it in the Dependency Dashboard, which skips
+the wait, the schedule and the limit. That works only when its whole pull request is waiting. If an older version or
+another package of the group is already offered, open a pull request by hand, or add a temporary rule at the end of
+the repository's `packageRules`:
+
+```json
+{ "matchPackageNames": ["the-package"], "minimumReleaseAge": null }
+```
 
 ## Lock files
 
@@ -96,6 +139,18 @@ One pull request per repository, on its own card:
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>oxface/workflows"],
+  "ignorePaths": ["**/node_modules/**"],
+  "customManagers": [
+    {
+      "description": "Testcontainers builders and the repository commands (eng/repository/images.ts) name their image as a tag plus digest literal; updating it with the test images keeps one reference per image name.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.cs$/", "/^eng\\/repository\\/images\\.ts$/"],
+      "matchStrings": [
+        "\"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "description": "An Agent Framework or AI evaluation release can raise the Microsoft.Extensions major, so they move with the .NET release train.",
@@ -105,7 +160,8 @@ One pull request per repository, on its own card:
         "Microsoft.Extensions.AI",
         "Microsoft.Extensions.AI.*"
       ],
-      "groupName": "dotnet"
+      "groupName": "dotnet",
+      "separateMajorMinor": false
     },
     {
       "description": "Minor and patch updates of every npm manifest arrive in one PR; Nx keeps its own.",
@@ -124,15 +180,8 @@ One pull request per repository, on its own card:
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>oxface/workflows"],
+  "ignorePaths": ["**/node_modules/**"],
   "packageRules": [
-    {
-      "matchPackageNames": ["Microsoft.Agents.AI", "Microsoft.Agents.AI.*"],
-      "groupName": "agent-framework"
-    },
-    {
-      "matchPackageNames": ["Microsoft.Extensions.AI.Evaluation", "Microsoft.Extensions.AI.Evaluation.*"],
-      "groupName": "ai-evaluations"
-    },
     {
       "matchPackageNames": ["@tanstack/*"],
       "groupName": "tanstack"
@@ -146,8 +195,9 @@ One pull request per repository, on its own card:
       "groupName": "oxlint"
     },
     {
-      "description": "The local orchestration tools take minor and patch updates in one PR.",
+      "description": "The local orchestration tools take minor and patch updates in one PR; the Aspire CLI stays with Aspire.",
       "matchFileNames": ["orchestration/local/package.json"],
+      "matchPackageNames": ["!@microsoft/aspire-cli"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "orchestration-tools"
     },
@@ -165,10 +215,41 @@ One pull request per repository, on its own card:
       "matchPackageNames": ["Gloaming.*"],
       "matchUpdateTypes": ["patch"],
       "groupName": "gloaming"
+    },
+    {
+      "matchPackageNames": ["i18next", "react-i18next"],
+      "groupName": "i18next"
+    },
+    {
+      "matchPackageNames": ["vite", "@vitejs/*", "@rolldown/*", "@babel/core", "@types/babel__core"],
+      "groupName": "vite"
+    },
+    {
+      "description": "Also covers @typescript/native, an alias of the same package.",
+      "matchPackageNames": ["typescript"],
+      "groupName": "typescript"
+    },
+    {
+      "matchPackageNames": ["openapi-fetch", "openapi-typescript"],
+      "groupName": "openapi-ts"
+    },
+    {
+      "matchPackageNames": ["unified", "remark-*", "react-markdown", "mdast-*", "@types/mdast", "unist-*"],
+      "groupName": "markdown"
+    },
+    {
+      "matchDepNames": ["/(^|>)minimatch$/"],
+      "groupName": "minimatch"
+    },
+    {
+      "matchDepNames": ["/(^|>)cross-spawn$/"],
+      "groupName": "cross-spawn"
     }
   ]
 }
 ```
+
+`ignorePaths` replaces Renovate's default list, which skips `tests/`, where the k6 image version lives.
 
 `separateMinorPatch` matters for the `Gloaming.*` rules: without it, Renovate offers only the newest version, which is
 a minor once one exists, and the patch-only rule would then propose nothing.
@@ -176,11 +257,14 @@ a minor once one exists, and the patch-only rule would then propose nothing.
 ## The owner's step
 
 Install the [Mend Renovate app](https://github.com/apps/renovate) for the `oxface` account with **Only select
-repositories**: `gloaming` and `umbrine`. Selected repositories run in Interactive mode; an installation
+repositories**: `workflows`, `gloaming` and `umbrine`. Selected repositories run in Interactive mode; an installation
 on all repositories would leave them in Silent mode, which opens nothing. Install once the adoption pull requests have
 merged, or add each repository as its adoption merges: a repository that already has `.github/renovate.json` starts at
-once, while one without it gets an onboarding pull request first. This repository needs no installation, because it is
-public and Renovate reads the preset from it directly.
+once, while one without it gets an onboarding pull request first.
+
+The preset works without an installation on this repository, because it is public. The installation here is what
+updates the actions its own workflows pin. Those updates are `fix(deps)` commits, so they cause a release and reach the
+callers.
 
 ## Changing the preset
 
