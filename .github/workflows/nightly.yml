@@ -1,8 +1,8 @@
 name: Nightly
 
 # Reusable: builds the default branch and runs one repository command, `test:extended` unless the
-# caller names another (the slow suites: system tests, coverage, performance). The caller owns the
-# schedule and any manual dispatch; docs/adoption.md shows the caller.
+# caller names another. For performance and coverage only: system tests run in the app job of
+# ci.yml. The caller owns the schedule and any manual dispatch; docs/adoption.md shows the caller.
 on:
   workflow_call:
     inputs:
