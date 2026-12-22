@@ -10,3 +10,17 @@ The repository is public so that public repositories can call its workflows. The
 the private `oxface/oxface-agents`.
 
 Changes arrive as pull requests; `main` is never pushed to directly.
+
+## Releases
+
+The repository has one version for everything, tagged `vX.Y.Z`. Release Please keeps a release pull request open, and
+merging it publishes the release. `feat` and `fix` commits cause one; `docs`, `chore` and `ci` commits do not.
+
+A change is breaking (`feat!:` or `fix!:`, a new major) when a caller must change something to keep working:
+
+- a workflow, action, input, output or secret is removed or renamed, or an input becomes required or changes meaning;
+- the check `ci / required` gets another name;
+- callers must grant more permissions, or provide a new repository command or file.
+
+A new optional input is a minor release. Fixes and updates of the actions used inside are patches. The Renovate preset
+is not pinned: repositories read it from `main`, so its changes reach them without a release.
