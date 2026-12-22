@@ -29,6 +29,7 @@
       "matchPackageNames": [
         "Microsoft.AspNetCore.*",
         "Microsoft.Bcl.*",
+        "Microsoft.Data.Sqlite",
         "Microsoft.EntityFrameworkCore",
         "Microsoft.EntityFrameworkCore.*",
         "Microsoft.Extensions.*",
@@ -93,6 +94,18 @@
       "matchPackageNames": ["@types/node"],
       "matchUpdateTypes": ["major"],
       "enabled": false
+    },
+    {
+      "description": "An Agent Framework minor can require an evaluation major, so both arrive in one PR.",
+      "matchPackageNames": [
+        "Microsoft.Agents.AI",
+        "Microsoft.Agents.AI.*",
+        "Microsoft.Extensions.AI",
+        "Microsoft.Extensions.AI.*",
+        "OpenAI"
+      ],
+      "groupName": "agent-framework",
+      "separateMajorMinor": false
     }
   ]
 }
