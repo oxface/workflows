@@ -285,7 +285,7 @@ that checks out and reads a 64-character `HEAD` before adding a caller to such a
 | `nuget-lockfiles.yml` (Dependabot lock repair on `pull_request_target`, then dispatches CI) | Renovate | Deleted with `eng/repository/nuget-locks/`: Renovate refreshes `packages.lock.json` itself ([renovate.md](renovate.md#lock-files)) |
 | `eng/repository/workflows/action-pins.test.mjs` | Setting `sha_pinning_required` | Replaced by the repository setting |
 | `eng/repository/workflows/validation-workflow.test.mjs`, `release-workflow.test.mjs`, and the tests of the deleted `ci/*.mjs` | Nothing | Deleted with the YAML and scripts they test |
-| `eng/repository/workflows/dependabot-gloaming.test.mjs`, `.github/dependabot.yml` | Renovate preset | Replaced by `.github/renovate.json`, which extends the preset and keeps the `Gloaming.*` patch-only rule ([renovate.md](renovate.md)) |
+| `eng/repository/workflows/dependabot-gloaming.test.mjs`, `.github/dependabot.yml` | Renovate preset | Replaced by `.github/renovate.json`, which extends the preset, where the `Gloaming.*` rule lives ([renovate.md](renovate.md)) |
 | `runs-on: ubuntu-26.04` | `ubuntu-latest` | Replaced (CI-101: a label does not pin an image) |
 
 ## Commands each repository adds or changes

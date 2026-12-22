@@ -1,9 +1,9 @@
 # Renovate
 
-Gloaming and Umbrine take dependency updates from [Renovate](https://docs.renovatebot.com/), through the Mend
-Renovate GitHub App, with one shared preset: [`default.json`](../default.json) in this repository. A repository
-extends it as `github>oxface/workflows` and adds its own groups. Renovate opens pull requests; the maintainer reviews
-and merges every one of them. Nothing merges automatically.
+One shared [Renovate](https://docs.renovatebot.com/) preset, [`default.json`](../default.json) in this repository, is
+used today by Gloaming and by this repository. A repository extends it as `github>oxface/workflows` and adds its own
+groups. Renovate, run as the Mend Renovate GitHub App, opens pull requests; the maintainer reviews and merges every one
+of them. Nothing merges automatically.
 
 ## The policy the preset sets
 
@@ -34,12 +34,19 @@ and merges every one of them. Nothing merges automatically.
 | `testcontainers` | `Testcontainers` and `Testcontainers.*` |
 | `xunit` | `xunit.v3` and `xunit.v3.*`: `xunit.v3.mtp-v2` pins its assert and extensibility packages to its own version |
 | `nx` | `nx` and `@nx/*` |
+| `gloaming` | `Gloaming.*`. Minor and major updates wait for approval in the Dependency Dashboard |
 | `github-actions` | Minor, patch and digest updates of every action and reusable workflow; a major arrives on its own |
 | `oxface-workflows` | The workflows and actions of this repository |
 
 The SDK's feature bands and patches arrive in their own pull request. Its major joins the `dotnet` major pull
 request, because the tests run on the runtime the SDK installs. Renovate does not change `TargetFramework` or code, so
 that pull request is where the manual retarget is added.
+
+**A Gloaming release** is taken whole, because mixed versions are unsupported. Patches arrive on their own, without
+approval. A minor or major is listed in the Dependency Dashboard and opens one pull request when the maintainer ticks
+it, which starts the adaptation work: Gloaming is pre-1.0, so a minor can break a consumer. The preset sets
+`separateMinorPatch` for these packages; without it, Renovate offers only the newest version, so a waiting minor would
+hide the patches.
 
 Not updated: `csharpier`, which is upgraded on purpose with the reformat in the same pull request, and majors of
 `@types/node`, which stay on the major of the supported Node.js runtime.
@@ -73,7 +80,7 @@ Security fixes need the dependency graph and Dependabot alerts turned on in the 
 permission to read the alerts. They do not cover:
 
 - packages that are only pulled in indirectly, for npm, pnpm or NuGet; these need a manual override;
-- updates that a rule turns off: `csharpier`, majors of `@types/node`, and `Gloaming.*` minors and majors in Umbrine.
+- updates that a rule turns off: `csharpier` and majors of `@types/node`.
 
 A security fix also ignores groups: it arrives alone, without the rest of its family.
 
@@ -110,8 +117,7 @@ repository extended this preset.
 
 Control: on the `dotnet` branch with `main`'s lock files put back, the same restore fails with `NU1004`. A second
 run, after a new commit on `main`, rebased every branch and regenerated its lock files; all of them passed again. That
-run also showed Umbrine's `Gloaming.*` rules: from `0.1.0`, Renovate proposed only `0.1.2` and left out `0.2.0` and
-`0.3.0`.
+run also showed a rule that turned `Gloaming.*` minors off: from `0.1.0`, Renovate proposed only `0.1.2`.
 
 Not run: the Mend-hosted app itself, which needs the installation below. The first NuGet pull request it opens in
 Umbrine confirms the result there.
@@ -202,21 +208,6 @@ One pull request per repository, on its own card:
       "groupName": "orchestration-tools"
     },
     {
-      "description": "Gloaming is pre-1.0, so a minor release can break consumers: an adaptation card adopts it by hand. Patches arrive in one PR.",
-      "matchPackageNames": ["Gloaming.*"],
-      "separateMinorPatch": true
-    },
-    {
-      "matchPackageNames": ["Gloaming.*"],
-      "matchUpdateTypes": ["minor", "major"],
-      "enabled": false
-    },
-    {
-      "matchPackageNames": ["Gloaming.*"],
-      "matchUpdateTypes": ["patch"],
-      "groupName": "gloaming"
-    },
-    {
       "matchPackageNames": ["i18next", "react-i18next"],
       "groupName": "i18next"
     },
@@ -251,8 +242,7 @@ One pull request per repository, on its own card:
 
 `ignorePaths` replaces Renovate's default list, which skips `tests/`, where the k6 image version lives.
 
-`separateMinorPatch` matters for the `Gloaming.*` rules: without it, Renovate offers only the newest version, which is
-a minor once one exists, and the patch-only rule would then propose nothing.
+`Gloaming.*` needs no rule of its own: [the preset has it](#the-policy-the-preset-sets).
 
 ## The owner's step
 

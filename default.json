@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Shared dependency policy for Gloaming and Umbrine: latest stable versions, proposed weekly, merged by the maintainer. See docs/renovate.md.",
+  "description": "Shared dependency policy, used by Gloaming and this repository: latest stable versions, proposed weekly, merged by the maintainer. See docs/renovate.md.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",
@@ -116,6 +116,18 @@
       ],
       "groupName": "agent-framework",
       "separateMajorMinor": false
+    },
+    {
+      "description": "A Gloaming release is taken as one: every package in one group. Patches stay separate from minors, so that a waiting minor does not hide them.",
+      "matchPackageNames": ["Gloaming.*"],
+      "groupName": "gloaming",
+      "separateMinorPatch": true
+    },
+    {
+      "description": "Gloaming is pre-1.0, so a minor release can break consumers: it waits for approval on the Dependency Dashboard.",
+      "matchPackageNames": ["Gloaming.*"],
+      "matchUpdateTypes": ["minor", "major"],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "Our own workflows need no waiting time. After the 30-day rule for actions, which it overrides.",
