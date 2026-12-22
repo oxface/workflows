@@ -20,11 +20,14 @@ repository.
   caller job called `ci` it is reported as **`ci / required`**, so adding or renaming a job never changes a ruleset.
 - **Triggers.** Pull requests that are ready for review, and every push to `main`. A draft runs nothing: the caller
   job is skipped, so the run reports one skipped check named `ci` and never `ci / required`; the ruleset therefore
-  sees no result for that head until the pull request is ready. Editing a ready pull request reruns only when the
-  title changed.
+  sees no result for that head until the pull request is ready. Editing a pull request starts no run, so callers leave
+  `edited` out of the trigger: GitHub
+  [evaluates only the latest check suite of a workflow](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks),
+  and a run that an edit starts and the caller job skips would hide a passed `ci / required` and block the merge. After
+  correcting a title that failed `checks`, rerun the failed jobs; they read the current title.
 - **Cancelling.** A newer run of the same pull request cancels the older one. Runs of pushes to `main` are never
   cancelled, so every merge gets its own verdict (XP-02). The concurrency group sits on the caller job, not the
-  workflow, so a skipped event (a draft push, a body edit) never cancels a run in progress.
+  workflow, so a skipped event (a draft push) never cancels a run in progress.
 - **Scope.** On an ordinary pull request the workflow sets `NX_BASE` to the pull request's base commit and `NX_HEAD`
   to the commit under test, and each command runs what Nx finds affected. On a push to `main` and on a Release
   Please pull request (`release-please--` branch) `NX_BASE` is empty, and each command runs everything. That makes
@@ -86,7 +89,7 @@ reusable jobs ask for; a caller that grants less fails at start-up.
 name: CI
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 permissions:
@@ -94,10 +97,8 @@ permissions:
   pull-requests: read
 jobs:
   ci:
-    # Drafts run nothing; an edit reruns only when it changed the title.
-    if: >-
-      github.event_name == 'push' || (!github.event.pull_request.draft &&
-      (github.event.action != 'edited' || github.event.changes.title != null))
+    # Drafts run nothing.
+    if: github.event_name == 'push' || !github.event.pull_request.draft
     # Per job, so that a skipped event never cancels a run. Pushes to main always finish.
     concurrency:
       group: ci-${{ github.event.pull_request.number || github.sha }}
@@ -270,8 +271,8 @@ runs XP-04's pilot (a one-job workflow that checks out and reads a 64-character 
 
 | Today (`origin/main`) | New shape | Disposition |
 | --- | --- | --- |
-| `ci.yml`, triggers `opened`, `reopened`, `synchronize`, `edited`, `ready_for_review`, `converted_to_draft` and push to `main` | CI caller | Kept, reshaped: drafts skip at the caller job; `converted_to_draft` dropped (a draft runs nothing) |
-| `ci.yml`, `edited` reruns the whole workflow for any edit (CI-03) | Caller `if` and job-level concurrency | Replaced: an edit runs only when the title changed, and a skipped edit cancels nothing |
+| `ci.yml`, triggers `opened`, `reopened`, `synchronize`, `edited`, `ready_for_review`, `converted_to_draft` and push to `main` | CI caller | Kept, reshaped: drafts skip at the caller job; `converted_to_draft` dropped (a draft runs nothing) and `edited` dropped (next row) |
+| `ci.yml`, `edited` reruns the whole workflow for any edit (CI-03) | No `edited` trigger | Deleted: a run skipped for an edit would hide a passed `ci / required` |
 | `ci.yml`, workflow concurrency `ci-required-<ref>`, cancel always (XP-02) | Caller job concurrency | Replaced: grouped by pull request or commit; `main` runs never cancelled |
 | `ci.yml` job `checks`: CSharpier, `dotnet format style` and `analyzers`, solution build, tooling check | `checks`, `run verify` | Moved into a repository command; the solution build moves to `build` |
 | `ci.yml` job `checks`: commitlint on PR commits, PR title in two forms, pushed commit | `checks` | Replaced by Marketplace actions (`wagoid/commitlint-github-action`, `amannn/action-semantic-pull-request`). Move `eng/repository/commitlint.config.mjs` to the root so its two relaxed rules still apply |
