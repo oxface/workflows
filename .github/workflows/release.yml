@@ -46,6 +46,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ASPIRE_CONTAINER_RUNTIME: docker
+
 concurrency:
   group: release-${{ github.repository }}
   cancel-in-progress: false
