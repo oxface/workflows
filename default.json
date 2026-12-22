@@ -12,6 +12,16 @@
   "schedule": ["* 9-23 * * 1"],
   "prConcurrentLimit": 3,
   "minimumReleaseAge": "7 days",
+  "customManagers": [
+    {
+      "description": "Image versions in C# code, marked with a comment on the line above. See docs/renovate.md.",
+      "customType": "regex",
+      "managerFilePatterns": ["/\\.cs$/"],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)( extractVersion=(?<extractVersion>\\S+))?\\s[^\"]*\"(?<currentValue>[^\"]+)\""
+      ]
+    }
+  ],
   "packageRules": [
     {
       "description": "Majors wait 30 days after release.",
