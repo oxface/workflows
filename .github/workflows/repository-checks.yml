@@ -1,0 +1,60 @@
+name: Repository checks
+
+# This repository's own validation, not for callers. `Repository checks` is the one check its
+# ruleset requires.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # GitHub counts a skipped required check as passed, so a draft must not report under its name.
+    name: ${{ github.event.pull_request.draft && 'Repository checks (draft)' || 'Repository checks' }}
+    # Drafts run nothing.
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    # Per job, so that a skipped event never cancels a run. Pushes to main always finish.
+    concurrency:
+      group: repository-checks-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Reads the current title from the API, so rerunning the job after a retitle checks the new one.
+      - name: Check the pull request title
+        if: github.event_name == 'pull_request'
+        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Check commit messages
+        uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+      # actionlint reads workflows only, so the steps of each composite action are copied into one.
+      - name: Wrap the composite actions for actionlint
+        run: |
+          for action in .github/actions/*/action.yml; do
+            name=$(basename "$(dirname "$action")")
+            yq '{
+              "on": {"workflow_call": {"inputs": (.inputs // {} | map_values({"type": "string"}))}},
+              "jobs": {"action": {"runs-on": "ubuntu-latest", "steps": .runs.steps}}
+            }' "$action" > ".github/workflows/lint-action-$name.yml"
+          done
+      - name: Lint the workflows and actions
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      - name: Validate the Renovate preset and configuration
+        uses: docker://ghcr.io/renovatebot/renovate:45.43.1@sha256:0598523dba77627fb9318faa6727dee960968904c443a4f31bfcb7716ba7489c
+        with:
+          entrypoint: renovate-config-validator
+          args: --strict --no-global default.json .github/renovate.json
