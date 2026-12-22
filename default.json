@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Shared dependency policy for Gloaming, Umbrine and FullParty: latest stable versions, proposed weekly, merged by the maintainer. See docs/renovate.md.",
+  "description": "Shared dependency policy for Gloaming and Umbrine: latest stable versions, proposed weekly, merged by the maintainer. See docs/renovate.md.",
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests",

@@ -1,6 +1,6 @@
 # Adopting the shared CI shape
 
-Gloaming, Umbrine and FullParty validate, run nightly suites and release through the reusable workflows of this
+Gloaming and Umbrine validate, run nightly suites and release through the reusable workflows of this
 repository. This page gives the shape, the commands each repository provides, a caller per repository, and what
 happens to every workflow and job that Gloaming and Umbrine have on `origin/main` today. Adoption is one card per
 repository.
@@ -42,8 +42,8 @@ repository.
   the repository ships packages, and the caller publishes with nuget.org trusted publishing (OIDC) and publishes the
   draft GitHub Release. This is Gloaming's current contract, kept. The reusable release workflow runs one release at
   a time and never cancels a running one (concurrency group `release-<repository>`), so callers set no concurrency.
-- **Environment.** Every job sets `ASPIRE_CONTAINER_RUNTIME=docker`: Docker is the only container runtime in the three
-  repositories (CI-101). Runners are `ubuntu-latest`; a label cannot pin an image build.
+- **Environment.** Every job sets `ASPIRE_CONTAINER_RUNTIME=docker`: Docker is the only container runtime the callers
+  use (CI-101). Runners are `ubuntu-latest`; a label cannot pin an image build.
 
 ## Repository commands
 
@@ -66,7 +66,7 @@ Environment the workflows provide to the commands:
 | --- | --- | --- |
 | `NX_BASE`, `NX_HEAD` | every CI job | Nx reads both natively. Empty `NX_BASE` means run everything; set means run what is affected between them |
 | `CI_REPORTS_DIR` | test jobs, `package`, nightly | Directory for reports; retained for 7 days when not empty |
-| `CI_SHARD_INDEX`, `CI_SHARD_TOTAL` | `app` | This job's shard (from 1) and the number of shards (input `app-shards`) |
+| `CI_SHARD_INDEX`, `CI_SHARD_TOTAL` | `app` | This job's shard (from 1) and the number of shards (input `app-shards`, 1 by default; more shards finish sooner but cost more minutes) |
 | `CI_PACKAGES_DIR` | `package` | Where the command writes the `.nupkg` and `.snupkg` files; uploaded as an artifact |
 | `CI_RELEASE_VERSION` | `package` in a release | The version the tag names; the command fails if the committed version differs |
 | `ASPIRE_CONTAINER_RUNTIME` | every job | `docker` |
@@ -239,18 +239,10 @@ jobs:
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 ```
 
-### FullParty
-
-FullParty has no workflow yet. When its code hold lifts, its CI caller is Gloaming's with the `with` block that fits
-its stack (no `package`; `package-manager` and `app-shards` as for Umbrine if it uses pnpm and browser journeys). It
-adds the nightly and release callers when it has slow suites and a first release. FullParty is private and pays for
-its minutes: drafts run nothing, pull requests test only what is affected, superseded pull request runs are
-cancelled, and `app-shards` trades minutes for wall time, so keep it at 1 until the browser suite is slow.
-
 ## Commit IDs: SHA-1 and SHA-256
 
-FullParty's objects are SHA-256, so its commit IDs have 64 hexadecimal characters; Gloaming's and Umbrine's have 40.
-Both of today's release workflows accept only 40 (XP-04). In this repository:
+A SHA-256 repository has commit IDs of 64 hexadecimal characters; Gloaming's and Umbrine's have 40. The shared
+workflows are written for both:
 
 - The release `select` job accepts a tagged commit of 40 or 64 hexadecimal characters.
 - The release `package` job checks out by tag name and compares `git rev-parse HEAD` with the selected commit, so
@@ -258,14 +250,14 @@ Both of today's release workflows accept only 40 (XP-04). In this repository:
   (`src/input-helper.ts`: `/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/`).
 - No other step parses a commit ID. `NX_BASE` and `NX_HEAD` pass through to Git.
 
-Not run on a SHA-256 repository: Release Please, the two lint actions, and `nx affected`. FullParty's adoption card
-runs XP-04's pilot (a one-job workflow that checks out and reads a 64-character `HEAD`) before it adds a caller.
+Not run on a SHA-256 repository: Release Please, the two lint actions, and `nx affected`. Run a one-job workflow
+that checks out and reads a 64-character `HEAD` before adding a caller to such a repository.
 
 ## Settings each repository changes with its caller
 
 - The `main` ruleset requires `ci / required` (today: `Repository integrity`), bound to the GitHub Actions app.
 - Actions setting `sha_pinning_required: true`, which replaces the pin tests listed below.
-- FullParty only: a `main` ruleset, and permission for the workflow token to create pull requests (Release Please).
+- With a release caller: permission for the workflow token to create pull requests (Release Please).
 
 ## Gloaming: what happens to each workflow and job
 
@@ -349,7 +341,3 @@ runs XP-04's pilot (a one-job workflow that checks out and reads a 64-character 
 | `verify` | `format:check`, `lint`, `version:check`, `generate:api:check`, `check:e2e`, `test:repository`, `ci:web` | Add as one command |
 | `test:extended` | `extended-validation.yml` | Add: the full browser suite and the offline evaluations |
 | `ci:plan`, `ci:verify`, `ci:browser`, `ci:web` | planner scripts | Delete with the planner; keep what `test:app` and `verify` reuse |
-
-### FullParty
-
-All seven commands, when the code hold lifts.
