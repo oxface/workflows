@@ -106,6 +106,13 @@
       ],
       "groupName": "agent-framework",
       "separateMajorMinor": false
+    },
+    {
+      "description": "Our own workflows need no waiting time. After the 30-day rule for actions, which it overrides.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["oxface/workflows"],
+      "minimumReleaseAge": null,
+      "groupName": "oxface-workflows"
     }
   ]
 }
