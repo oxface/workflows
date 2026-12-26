@@ -34,7 +34,8 @@ per repository, and what happens to every workflow and job that Umbrine has on `
 - **Build once.** `build` archives everything the build wrote that Git ignores (`bin`, `obj`, generated files),
   except `node_modules` and `.nx`, and the test jobs extract it before their command. The NuGet packages folder is
   cached by the build and restored by the test jobs. Test commands therefore do not build (CI-102).
-- **System tests** run in `app`, on pull requests and on `main`.
+- **System tests** run in `app`, on pull requests and on `main`. On a caller job called `ci` it is reported as
+  `ci / system tests`; with more than one shard the shard number follows, as in `ci / system tests (2)`.
 - **Nightly.** Only performance and coverage run on a schedule. A repository without such suites has no nightly caller.
 - **Release.** Release Please keeps a release pull request open. Its CI run, under the same required check, is the
   validation; merging it is the decision to publish. The release workflow then tags, packs the tagged source when
