@@ -205,13 +205,15 @@ jobs:
       - *upload-reports
 
   app:
+    name: system tests
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+        # An empty value for a single shard keeps the shard number out of the job's name.
+        shard: ${{ inputs.app-shards > 1 && fromJSON(needs.build.outputs.shards) || fromJSON('[""]') }}
     steps:
       - *checkout
       - *restore-nuget
@@ -224,7 +226,7 @@ jobs:
       - name: Test the application
         env:
           CI_REPORTS_DIR: ${{ runner.temp }}/reports
-          CI_SHARD_INDEX: ${{ matrix.shard }}
+          CI_SHARD_INDEX: ${{ matrix.shard || 1 }}
           CI_SHARD_TOTAL: ${{ inputs.app-shards }}
         run: '"$PACKAGE_MANAGER" run test:app'
       - *upload-reports
