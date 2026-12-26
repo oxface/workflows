@@ -1,0 +1,12 @@
+name: trial before one-shard
+on:
+  pull_request:
+    branches: [scratch/app-job-name-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@3e0df05a104ef369d7f6dc3b09da050c8bde08d4
+    with:
+      app-shards: 1

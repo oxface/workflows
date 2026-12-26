@@ -1,0 +1,12 @@
+name: trial expression build-fails
+on:
+  pull_request:
+    branches: [scratch/app-job-name-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@d15d746b3458aab832a8762ef7233e15326fe040
+    with:
+      app-shards: 0

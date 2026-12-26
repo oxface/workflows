@@ -1,0 +1,12 @@
+name: trial fixed three-shards
+on:
+  pull_request:
+    branches: [scratch/app-job-name-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@3db2707c33c66daf92376f57642f920218bece3b
+    with:
+      app-shards: 3

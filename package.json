@@ -1,0 +1,11 @@
+{
+  "name": "app-job-name-trial",
+  "private": true,
+  "scripts": {
+    "verify": "echo verify",
+    "build": "echo build",
+    "test": "echo test",
+    "test:integration": "echo test:integration",
+    "test:app": "mkdir -p \"$CI_REPORTS_DIR\" && echo \"shard $CI_SHARD_INDEX of $CI_SHARD_TOTAL\" | tee \"$CI_REPORTS_DIR/shard.txt\""
+  }
+}
