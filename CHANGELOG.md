@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.0](https://github.com/oxface/workflows/compare/v1.0.0...v2.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* The reusable workflows release.yml and nightly.yml and the action nuget-publish are removed, so a caller of one moves those steps into its own workflow before it takes this version. The reusable ci.yml no longer sets NX_BASE, NX_HEAD, NX_DAEMON and NX_NO_CLOUD, so a command that selects tests by change reads the branch names GITHUB_BASE_REF and GITHUB_HEAD_REF, which GitHub sets for a pull request, and runs everything on a push and on a Release Please pull request, and a repository that wants the Nx daemon or Nx Cloud off sets that itself. The check `ci / app (1)` of v1.0.0 is now `ci / system tests`, so a ruleset that names it requires `ci / required` instead. The inputs of ci.yml and the check `ci / required` stay the same.
+
+### Features
+
+* keep only what a caller uses in the shared workflows ([d69bf9a](https://github.com/oxface/workflows/commit/d69bf9a2ecd9bc721519db85b7cbf7eb661555b1))
+
+
+### Bug Fixes
+
+* name the application test job for what it runs ([f485690](https://github.com/oxface/workflows/commit/f4856902643c6440c53db8ddfef87c3f3bd983f8))
+
 ## 1.0.0 (2026-12-22)
 
 
