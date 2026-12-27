@@ -200,7 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.app-shards) }}
+        shard: ${{ fromJSON(inputs.app-shards)[1] && fromJSON(inputs.app-shards) || fromJSON('[""]') }}
     steps:
       - *checkout
       - *restore-nuget
