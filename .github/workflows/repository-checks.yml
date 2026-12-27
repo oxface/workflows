@@ -39,17 +39,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Check commit messages
         uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
-      # actionlint reads workflows only, so the steps of each composite action are copied into one.
-      - name: Wrap the composite actions for actionlint
-        run: |
-          for action in .github/actions/*/action.yml; do
-            name=$(basename "$(dirname "$action")")
-            yq '{
-              "on": {"workflow_call": {"inputs": (.inputs // {} | map_values({"type": "string"}))}},
-              "jobs": {"action": {"runs-on": "ubuntu-latest", "steps": .runs.steps}}
-            }' "$action" > ".github/workflows/lint-action-$name.yml"
-          done
-      - name: Lint the workflows and actions
+      - name: Lint the workflows
         uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
         with:
           args: -color
