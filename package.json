@@ -1,0 +1,13 @@
+{
+  "name": "package-manager-trial",
+  "private": true,
+  "packageManager": "pnpm@12.4.1",
+  "scripts": {
+    "verify": "echo verify",
+    "build": "echo build",
+    "test": "echo test",
+    "test:integration": "echo test:integration",
+    "test:app": "echo test:app",
+    "package": "mkdir -p \"$CI_PACKAGES_DIR\" && echo package | tee \"$CI_PACKAGES_DIR/package.txt\""
+  }
+}

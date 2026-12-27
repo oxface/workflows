@@ -1,0 +1,12 @@
+name: 'package-manager left out'
+on:
+  pull_request:
+    branches: [scratch/package-manager-trial-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@5110e005496d25f51f809f7ff2de0c7facfbcd8a
+    with:
+      package: true

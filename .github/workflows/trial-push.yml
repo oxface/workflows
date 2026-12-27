@@ -1,0 +1,13 @@
+name: variables on a push
+on:
+  push:
+    branches: [scratch/package-manager-trial]
+permissions:
+  contents: read
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "GITHUB_BASE_REF ${GITHUB_BASE_REF+is set, value} '${GITHUB_BASE_REF-not set}'"
+          echo "GITHUB_HEAD_REF ${GITHUB_HEAD_REF+is set, value} '${GITHUB_HEAD_REF-not set}'"
