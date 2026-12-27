@@ -1,0 +1,12 @@
+name: list with second-item test, three shards, build fails
+on:
+  pull_request:
+    branches: [scratch/trim-trial-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@b1a58ad3bfdd5a004f158d2c1a945bfb608b1d13
+    with:
+      app-shards: '[1, 2, 3]'

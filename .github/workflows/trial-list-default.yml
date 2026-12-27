@@ -1,0 +1,10 @@
+name: list, default
+on:
+  pull_request:
+    branches: [scratch/trim-trial-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@f9a32747d9024c382c8d314f3a7e40c31520f188

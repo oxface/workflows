@@ -1,0 +1,13 @@
+{
+  "name": "trim-trial",
+  "private": true,
+  "packageManager": "pnpm@12.4.1",
+  "scripts": {
+    "verify": "echo \"base=$GITHUB_BASE_REF head=$GITHUB_HEAD_REF merge-base=$(git merge-base \"origin/$GITHUB_BASE_REF\" HEAD)\" && echo \"NX variables: $(env | grep -c ^NX_)\"",
+    "build": "echo \"build in $GITHUB_WORKFLOW\" && case \"$GITHUB_WORKFLOW\" in *'build fails'*) exit 1 ;; esac",
+    "test": "echo test",
+    "test:integration": "echo test:integration",
+    "test:app": "mkdir -p \"$CI_REPORTS_DIR\" && echo \"shard $CI_SHARD_INDEX of $CI_SHARD_TOTAL\" | tee \"$CI_REPORTS_DIR/shard.txt\"",
+    "package": "mkdir -p \"$CI_PACKAGES_DIR\" && echo package | tee \"$CI_PACKAGES_DIR/package.txt\""
+  }
+}

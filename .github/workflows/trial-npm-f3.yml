@@ -1,0 +1,12 @@
+name: npm, three shards, build fails
+on:
+  pull_request:
+    branches: [scratch/trim-trial-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@47cc84630baebaaaae77794fdf2e6c89cbdbb766
+    with:
+      app-shards: 3
