@@ -1,13 +1,13 @@
 # oxface/workflows
 
-The reusable CI workflow and the shared Renovate preset for Gloaming and Umbrine.
+A reusable CI workflow and a shared Renovate preset for repositories built on .NET and Node.js.
+[Gloaming](https://github.com/oxface/gloaming) uses both.
 
-The CI shape, the commands each repository provides, and a caller per repository are in
-[docs/adoption.md](docs/adoption.md). The dependency policy, the Renovate configuration each repository adds, and the
-owner's installation step are in [docs/renovate.md](docs/renovate.md).
+- [Adopting the shared CI workflow](docs/adoption.md): the commands a repository provides, the caller, the settings, and
+  how to move to a new version.
+- [Renovate](docs/renovate.md): the dependency policy, the configuration a repository adds, and how to install the app.
 
-The repository is public so that public repositories can call its workflow. The agent setup that uses it lives in
-the private `oxface/oxface-agents`.
+The repository is public so that public repositories can call its workflow.
 
 Changes arrive as pull requests; `main` is never pushed to directly.
 
@@ -18,9 +18,11 @@ merging it publishes the release. `feat` and `fix` commits cause one; `docs`, `c
 
 A change is breaking (`feat!:` or `fix!:`, a new major) when a caller must change something to keep working:
 
-- a workflow, action, input, output or secret is removed or renamed, or an input becomes required or changes meaning;
+- a workflow or an input is removed or renamed, or an input becomes required or changes meaning;
 - the check `ci / required` gets another name;
-- callers must grant more permissions, or provide a new repository command or file.
+- callers must grant more permissions, or provide a new repository command or file;
+- a variable that the commands read is removed or changes meaning.
 
-A new optional input is a minor release. Fixes and updates of the actions used inside are patches. The Renovate preset
-is not pinned: repositories read it from `main`, so its changes reach them without a release.
+A new optional input is a minor release. Fixes and updates of the actions used inside are patches. Callers pin the
+workflow to the commit of a release. The Renovate preset is not pinned: repositories read it from `main`, so its changes
+reach them without a release.

@@ -1,7 +1,7 @@
 # Renovate
 
 One shared [Renovate](https://docs.renovatebot.com/) preset, [`default.json`](../default.json) in this repository, is
-used today by Gloaming and by this repository. A repository extends it as `github>oxface/workflows` and adds its own
+used by Gloaming and by this repository. A repository extends it as `github>oxface/workflows` and adds its own
 groups. Renovate, run as the Mend Renovate GitHub App, opens pull requests; the maintainer reviews and merges every one
 of them. Nothing merges automatically.
 
@@ -51,8 +51,8 @@ hide the patches.
 Not updated: `csharpier`, which is upgraded on purpose with the reformat in the same pull request, and majors of
 `@types/node`, which stay on the major of the supported Node.js runtime.
 
-Renovate also proposes what Dependabot did not: the Node.js version in `.node-version` and the `engines` range, and
-container images that workflows start as services. Without a group, each dependency gets its own pull request.
+Renovate also proposes the Node.js version in `.node-version` and the `engines` range, and container images that
+workflows start as services. Without a group, each dependency gets its own pull request.
 
 **Image versions in C# code** are updated in two forms. A literal that holds the whole reference,
 `"name:tag@sha256:digest"`, needs nothing else. A tag upgrade writes the new tag with its digest, and a digest that
@@ -81,7 +81,7 @@ A repository's own `customManagers` are added to the preset's. A copy of the lit
 
 **Folders that are read.** [`config:recommended`](https://docs.renovatebot.com/presets-default/#ignoremodulesandtests)
 skips `node_modules`, `bower_components`, `vendor`, `examples`, `__tests__`, `test`, `tests`, `__fixtures__`,
-`.mise/locks` and `.config/mise/locks`. Testcontainers images and the k6 image version live in `tests`. The preset's
+`.mise/locks` and `.config/mise/locks`. Image versions of test containers often live in `tests`. The preset's
 [`ignorePaths`](https://docs.renovatebot.com/configuration-options/#ignorepaths) replaces that list with
 `**/node_modules/**` alone. NuGet files are the exception: `config:recommended` gives that manager its own list, the
 same without `__tests__`, `test` and `tests`, which the preset leaves in place. A repository that writes its own
@@ -121,50 +121,29 @@ the repository's `packageRules`:
 `Directory.Build.props` or `global.json`, its NuGet manager restores the projects that depend on the changed file
 (`dotnet restore --force-evaluate`) with the SDK that `global.json` names, and commits every lock file that changed.
 
-Run on 18 December 2026, Renovate 45.43.1 (`ghcr.io/renovatebot/renovate:45.43.1`, tools installed by the image from
-`global.json`), against a scratch repository on a local Gitea that copies Umbrine's layout: central package
-management with exact versions (`[x.y.z]`) and one version held in an MSBuild property, `RestorePackagesWithLockFile`
-in `Directory.Build.props`, SDK 10.0.405 with `net10.0`, three projects with lock files chained by project references
-(the last under `tests/`, so most of its changes are transitive), a `dotnet-tools.json` and one Aspire preview. The
-repository extended this preset.
-
-| Branch Renovate pushed | Files it changed | `dotnet restore --locked-mode --force` on the branch |
-| --- | --- | --- |
-| `dotnet` (`Microsoft.Extensions.Logging` and `dotnet-ef` 10.0.1 to 10.0.16) | props, tool manifest, 3 lock files | passes |
-| `major-dotnet` (the same to 11.0.0, SDK 10.0.405 to 11.0.100) | props, tool manifest, `global.json`, 3 lock files | passes |
-| `aspire` (Keycloak 13.6.4-preview to 13.6.5-preview) | props, 2 lock files | passes |
-| `major-aspire` (Keycloak 13.6.4-preview to 17.0.0-preview) | props, 2 lock files | passes |
-| `newtonsoft.json-13.x` (exact pin 13.0.3 to 13.0.4) | props, 3 lock files | passes |
-| `dapperversion` (version held in an MSBuild property) | props, 2 lock files | passes |
-
-Control: on the `dotnet` branch with `main`'s lock files put back, the same restore fails with `NU1004`. A second
-run, after a new commit on `main`, rebased every branch and regenerated its lock files; all of them passed again. That
-run also showed a rule that turned `Gloaming.*` minors off: from `0.1.0`, Renovate proposed only `0.1.2`.
-
-Not run: the Mend-hosted app itself, which needs the installation below. The first NuGet pull request it opens in
-Umbrine confirms the result there.
+The refreshed lock files pass `dotnet restore --locked-mode`. This also holds for exact versions (`[x.y.z]`), for a
+version held in an MSBuild property, and for a project that gets the package only through a project reference.
+Check this on the first NuGet pull request that the hosted app opens, with a `build` command that restores in locked
+mode, before you delete a workflow that repairs lock files.
 
 ## Adopting it in a repository
 
-One pull request per repository, on its own card:
+In one pull request:
 
 1. Add `.github/renovate.json` (below). Renovate reads that path as well as the root, and the root stays small.
-2. Delete `.github/dependabot.yml`. It holds only version updates; a second bot would open the same pull requests.
+2. Delete `.github/dependabot.yml` if it holds only version updates: with both, two bots open the same pull requests.
+   Workflows and scripts whose only use was to repair the lock files of Dependabot's pull requests have no use after
+   that.
 3. Keep the dependency graph and Dependabot alerts on in the repository's security settings: Renovate reads the alerts
    to open security fixes. Turn Dependabot security updates off, so each fix arrives once and with its lock files.
-4. Delete what existed only for Dependabot. In Umbrine: `.github/workflows/nuget-lockfiles.yml`,
-   `eng/repository/nuget-locks/`, and `eng/repository/workflows/dependabot-gloaming.test.mjs`.
-5. Check the file with the validator from the Renovate image:
+4. Check the file with the validator from the Renovate image:
 
    ```sh
    docker run --rm -v "$PWD:/work:ro" -w /work ghcr.io/renovatebot/renovate:45.43.1 \
      renovate-config-validator --strict
    ```
 
-### Gloaming
-
-The preset reads image literals in C# only: while `eng/repository/images.ts` holds an image, Gloaming also keeps a copy
-of the preset's literal manager with that one file in `managerFilePatterns`.
+The file extends the preset and holds only what is particular to the repository:
 
 ```json
 {
@@ -172,20 +151,14 @@ of the preset's literal manager with that one file in `managerFilePatterns`.
   "extends": ["github>oxface/workflows"],
   "packageRules": [
     {
-      "description": "An Agent Framework or AI evaluation release can raise the Microsoft.Extensions major, so they move with the .NET release train.",
-      "matchPackageNames": [
-        "Microsoft.Agents.AI",
-        "Microsoft.Agents.AI.*",
-        "Microsoft.Extensions.AI",
-        "Microsoft.Extensions.AI.*"
-      ],
-      "groupName": "dotnet",
-      "separateMajorMinor": false
+      "description": "SQL Server 2022 is the oldest version Gloaming supports, so the tests stay on it.",
+      "matchPackageNames": ["mcr.microsoft.com/mssql/server"],
+      "matchUpdateTypes": ["major"],
+      "enabled": false
     },
     {
-      "description": "Minor and patch updates of every npm manifest arrive in one PR; Nx keeps its own.",
+      "description": "Minor and patch updates of every npm manifest arrive in one PR.",
       "matchManagers": ["npm"],
-      "matchPackageNames": ["!nx", "!@nx/*"],
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "npm tools"
     }
@@ -193,74 +166,23 @@ of the preset's literal manager with that one file in `managerFilePatterns`.
 }
 ```
 
-### Umbrine
+Both rules are from [Gloaming's file](https://github.com/oxface/gloaming/blob/main/.github/renovate.json), which has
+more. A repository's `packageRules` come after the preset's, and where two rules set the same option,
+[the later one wins](https://docs.renovatebot.com/configuration-options/#packagerules). The `npm tools` rule therefore
+also takes the minor and patch updates of `nx` and the Aspire CLI out of the preset's groups; a repository that wants
+them there excludes them with `"matchPackageNames": ["!nx", "!@nx/*", "!@microsoft/aspire-cli"]`.
 
-```json
-{
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>oxface/workflows"],
-  "packageRules": [
-    {
-      "matchPackageNames": ["@tanstack/*"],
-      "groupName": "tanstack"
-    },
-    {
-      "matchPackageNames": ["react", "react-dom", "@types/react", "@types/react-dom"],
-      "groupName": "react"
-    },
-    {
-      "matchPackageNames": ["oxlint", "oxlint-tsgolint"],
-      "groupName": "oxlint"
-    },
-    {
-      "description": "The local orchestration tools take minor and patch updates in one PR; the Aspire CLI stays with Aspire.",
-      "matchFileNames": ["orchestration/local/package.json"],
-      "matchPackageNames": ["!@microsoft/aspire-cli"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "orchestration-tools"
-    },
-    {
-      "matchPackageNames": ["i18next", "react-i18next"],
-      "groupName": "i18next"
-    },
-    {
-      "matchPackageNames": ["vite", "@vitejs/*", "@rolldown/*", "@babel/core", "@types/babel__core"],
-      "groupName": "vite"
-    },
-    {
-      "description": "Also covers @typescript/native, an alias of the same package.",
-      "matchPackageNames": ["typescript"],
-      "groupName": "typescript"
-    },
-    {
-      "matchPackageNames": ["openapi-fetch", "openapi-typescript"],
-      "groupName": "openapi-ts"
-    },
-    {
-      "matchPackageNames": ["unified", "remark-*", "react-markdown", "mdast-*", "@types/mdast", "unist-*"],
-      "groupName": "markdown"
-    },
-    {
-      "matchDepNames": ["/(^|>)minimatch$/"],
-      "groupName": "minimatch"
-    },
-    {
-      "matchDepNames": ["/(^|>)cross-spawn$/"],
-      "groupName": "cross-spawn"
-    }
-  ]
-}
-```
-
-`Gloaming.*` needs no rule of its own: [the preset has it](#the-policy-the-preset-sets).
+`Gloaming.*` packages need no rule: [the preset has it](#the-policy-the-preset-sets). The preset reads image literals in
+C# only. For another kind of file, copy the preset's manager for them and name that file in `managerFilePatterns`.
 
 ## The owner's step
 
-Install the [Mend Renovate app](https://github.com/apps/renovate) for the `oxface` account with **Only select
-repositories**: `workflows`, `gloaming` and `umbrine`. Selected repositories run in Interactive mode; an installation
-on all repositories would leave them in Silent mode, which opens nothing. Install once the adoption pull requests have
-merged, or add each repository as its adoption merges: a repository that already has `.github/renovate.json` starts at
-once, while one without it gets an onboarding pull request first.
+Install the [Mend Renovate app](https://github.com/apps/renovate) for the account with **Only select repositories**, and
+select those that extend the preset, and this one. Selected repositories run in Interactive mode; an installation on all
+repositories would leave them in
+[Silent mode](https://docs.renovatebot.com/mend-hosted/hosted-apps-config/#installing-renovate-into-all-repositories-leads-to-silent-mode),
+which opens nothing. Add a repository when its `.github/renovate.json` has merged: it then starts at once, while one
+without the file gets an onboarding pull request first.
 
 The preset works without an installation on this repository, because it is public. The installation here is what
 updates the actions its own workflows pin. Those updates are `fix(deps)` commits, so they cause a release and reach the
