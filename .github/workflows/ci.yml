@@ -27,15 +27,7 @@ env:
   ASPIRE_CONTAINER_RUNTIME: docker
   DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
   DOTNET_NOLOGO: 'true'
-  NX_DAEMON: 'false'
-  NX_NO_CLOUD: 'true'
   PACKAGE_MANAGER: ${{ inputs.package-manager }}
-  # An ordinary pull request tests what Nx finds affected since its base. A push to main and a
-  # Release Please pull request leave NX_BASE empty, which tells the commands to test everything.
-  NX_BASE: >-
-    ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please--') &&
-        github.event.pull_request.base.sha || '' }}
-  NX_HEAD: ${{ github.sha }}
 
 jobs:
   checks:
@@ -65,14 +57,14 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - &install
-        name: Install Node packages
-        run: |
-          case "$PACKAGE_MANAGER" in
-            npm) npm ci --ignore-scripts ;;
-            pnpm) pnpm install --frozen-lockfile ;;
-            *) printf '::error::package-manager must be npm or pnpm, not %s.\n' "$PACKAGE_MANAGER"; exit 1 ;;
-          esac
+      - &install-npm
+        name: Install Node packages with npm
+        if: inputs.package-manager == 'npm'
+        run: npm ci --ignore-scripts
+      - &install-pnpm
+        name: Install Node packages with pnpm
+        if: inputs.package-manager == 'pnpm'
+        run: pnpm install --frozen-lockfile
       # Reads the current title from the API, so rerunning the job after a retitle checks the new one.
       - name: Check the pull request title
         if: github.event_name == 'pull_request'
@@ -93,6 +85,10 @@ jobs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       shards: ${{ steps.shards.outputs.shards }}
     steps:
+      # Once, here: no test job runs without this one, and `required` fails with it.
+      - name: Refuse another package manager
+        if: inputs.package-manager != 'npm' && inputs.package-manager != 'pnpm'
+        run: echo "::error::package-manager must be npm or pnpm, not $PACKAGE_MANAGER." && exit 1
       - name: Plan the app shards
         id: shards
         env:
@@ -116,7 +112,8 @@ jobs:
       - *setup-node
       - *setup-pnpm
       - *setup-dotnet
-      - *install
+      - *install-npm
+      - *install-pnpm
       - name: Build
         run: '"$PACKAGE_MANAGER" run build'
       # Everything the build wrote that Git ignores (bin, obj, generated files), without Node
@@ -152,7 +149,8 @@ jobs:
       - *setup-node
       - *setup-pnpm
       - *setup-dotnet
-      - *install
+      - *install-npm
+      - *install-pnpm
       - &download-build
         name: Download the build outputs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -195,7 +193,8 @@ jobs:
       - *setup-node
       - *setup-pnpm
       - *setup-dotnet
-      - *install
+      - *install-npm
+      - *install-pnpm
       - *download-build
       - *extract-build
       - name: Test with containers on Docker
@@ -220,7 +219,8 @@ jobs:
       - *setup-node
       - *setup-pnpm
       - *setup-dotnet
-      - *install
+      - *install-npm
+      - *install-pnpm
       - *download-build
       - *extract-build
       - name: Test the application
@@ -241,7 +241,8 @@ jobs:
       - *setup-node
       - *setup-pnpm
       - *setup-dotnet
-      - *install
+      - *install-npm
+      - *install-pnpm
       - name: Pack and check the packages
         env:
           CI_PACKAGES_DIR: ${{ runner.temp }}/packages

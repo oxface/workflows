@@ -1,7 +1,7 @@
 name: Repository release
 
-# This repository's own releases, not for callers, who use release.yml. Release Please keeps a
-# release pull request open; merging it tags the merge commit and publishes the GitHub Release.
+# This repository's own releases, not for callers. Release Please keeps a release pull request
+# open; merging it tags the merge commit and publishes the GitHub Release.
 on:
   push:
     branches: [main]
