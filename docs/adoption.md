@@ -25,11 +25,13 @@ per repository, and what happens to every workflow and job that Umbrine has on `
   cancelled, so every merge gets its own verdict (XP-02). The concurrency group sits on the caller job, not the
   workflow, so a skipped event (a draft push) never cancels a run in progress.
 - **Scope.** Each command decides what it runs; the workflow sets no variable for it. A command that selects by change
-  can read `GITHUB_BASE_REF` and `GITHUB_HEAD_REF`, the target and source branch, which
+  can read `GITHUB_BASE_REF` and `GITHUB_HEAD_REF`, which
   [GitHub sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
-  on every pull request and on no push. The checkout has the full history, so the command can compare with
-  `origin/$GITHUB_BASE_REF`. On a push to `main` and on a Release Please pull request (`release-please--` branch) it
-  must run everything. That makes the release pull request's run the release validation.
+  for a pull request. They are the names of the target and source branch, not commit IDs. On a push they are empty, so
+  the command tests for a value that is not empty. The checkout has the full history, so it can compare `HEAD` with
+  `origin/$GITHUB_BASE_REF`. It must run everything on a push to `main` and on a Release Please pull request, which has
+  both names too: its `GITHUB_HEAD_REF` starts with `release-please--`. That makes the release pull request's run the
+  release validation.
 - **Build once.** `build` archives everything the build wrote that Git ignores (`bin`, `obj`, generated files),
   except `node_modules` and `.nx`, and the test jobs extract it before their command. The NuGet packages folder is
   cached by the build and restored by the test jobs. Test commands therefore do not build (CI-102).
@@ -43,7 +45,7 @@ per repository, and what happens to every workflow and job that Umbrine has on `
 ## Repository commands
 
 CI calls only these scripts of the root `package.json`, with `npm run` or `pnpm run` (input `package-manager`;
-another value fails `build` and with it `ci / required`).
+any value but exactly `npm` or `pnpm` fails before a command runs, and `ci / required` fails with it).
 Every repository provides the commands of the jobs it runs; a command with nothing to do exits 0.
 
 | Command | Job | What it must do |
@@ -163,8 +165,8 @@ that checks out and reads a 64-character `HEAD` before adding a caller to such a
 | Command | Today | Change |
 | --- | --- | --- |
 | `build` | `build:dotnet`, `generate:api`, `build:web` | Restore with `--locked-mode`; build everything the tests use |
-| `test` | `run-suites.mjs backend` | Affected on a pull request; no build |
-| `test:integration` | `run-suites.mjs integration` | Affected on a pull request; no build |
+| `test` | `run-suites.mjs backend` | Affected on ordinary pull requests, full on `main` and release pull requests; no build |
+| `test:integration` | `run-suites.mjs integration` | Affected on ordinary pull requests, full on `main` and release pull requests; no build |
 | `test:app` | `test:e2e`, `ci:browser` | Add: affected journeys, sharded by `CI_SHARD_INDEX` and `CI_SHARD_TOTAL`; certificate trust, Aspire runtime, Chromium |
 | `verify` | `format:check`, `lint`, `version:check`, `generate:api:check`, `check:e2e`, `test:repository`, `ci:web` | Add as one command |
 | `test:extended` | `extended-validation.yml` | Add: performance, and coverage once it exists. The full browser suite runs in `test:app`, the offline evaluations in `test` |

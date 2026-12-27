@@ -37,6 +37,15 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      # First in every job that does not wait for `build`. In Bash, because `==` in a GitHub
+      # expression ignores case: `NPM` would pass it and then fail as an unknown command.
+      - &check-package-manager
+        name: Check the package manager
+        run: |
+          if [[ "$PACKAGE_MANAGER" != npm && "$PACKAGE_MANAGER" != pnpm ]]; then
+            echo "::error::package-manager must be npm or pnpm, not '$PACKAGE_MANAGER'."
+            exit 1
+          fi
       - &checkout
         name: Check out with history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,10 +94,7 @@ jobs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
       shards: ${{ steps.shards.outputs.shards }}
     steps:
-      # Once, here: no test job runs without this one, and `required` fails with it.
-      - name: Refuse another package manager
-        if: inputs.package-manager != 'npm' && inputs.package-manager != 'pnpm'
-        run: echo "::error::package-manager must be npm or pnpm, not $PACKAGE_MANAGER." && exit 1
+      - *check-package-manager
       - name: Plan the app shards
         id: shards
         env:
@@ -236,6 +242,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      - *check-package-manager
       - *checkout
       - *nuget-cache
       - *setup-node
