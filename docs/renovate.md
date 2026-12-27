@@ -36,7 +36,7 @@ of them. Nothing merges automatically.
 | `nx` | `nx` and `@nx/*` |
 | `gloaming` | `Gloaming.*`. Minor and major updates wait for approval in the Dependency Dashboard |
 | `github-actions` | Minor, patch and digest updates of every action and reusable workflow; a major arrives on its own |
-| `oxface-workflows` | The workflows and actions of this repository |
+| `oxface-workflows` | The reusable workflow of this repository |
 
 The SDK's feature bands and patches arrive in their own pull request. Its major joins the `dotnet` major pull
 request, because the tests run on the runtime the SDK installs. Renovate does not change `TargetFramework` or code, so
