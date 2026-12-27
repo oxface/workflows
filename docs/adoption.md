@@ -1,173 +1,426 @@
-# Adopting the shared CI shape
+# Adopting the shared CI workflow
 
-Gloaming validates through the reusable workflow of this repository. Umbrine does not use
-it yet and adopts it on its own card. This page gives the shape, the commands each repository provides, a caller
-per repository, and what happens to every workflow and job that Umbrine has on `origin/main` today.
+[`ci.yml`](../.github/workflows/ci.yml) is a [reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)
+that validates a repository built on .NET and Node.js. The repository provides commands, and the
+workflow runs them.
 
-| File | What it is |
+- [What the workflow does](#what-the-workflow-does)
+- [The commands a repository provides](#the-commands-a-repository-provides)
+- [The caller](#the-caller)
+- [Inputs and variables](#inputs-and-variables)
+- [Test suites and shards](#test-suites-and-shards)
+- [Repository settings](#repository-settings)
+- [Commit messages and pull request titles](#commit-messages-and-pull-request-titles)
+- [Renovate](#renovate)
+- [What stays in each repository](#what-stays-in-each-repository)
+- [Adopting it step by step](#adopting-it-step-by-step)
+- [Moving to a new version](#moving-to-a-new-version)
+
+## What the workflow does
+
+| Job | Reported as | What it does | Time limit |
+| --- | --- | --- | ---: |
+| `checks` | `ci / checks` | Checks the pull request title and the commit messages, then runs `verify` | 30 min |
+| `build` | `ci / build` | Runs `build` once and archives the outputs for the test jobs | 30 min |
+| `test` | `ci / test` | Restores the build outputs and runs `test` | 45 min |
+| `integration` | `ci / integration` | Restores the build outputs and runs `test:integration` | 60 min |
+| `app` | `ci / system tests` | Restores the build outputs and runs `test:app`, in one or more shards | 60 min |
+| `package` | `ci / package` | Runs `package`. Skipped unless the caller sets `package: true` | 30 min |
+| `required` | `ci / required` | Passes only when every other job passed; `package` may be skipped when it is off | 5 min |
+
+The third column names root scripts of `package.json`. The names in the second column start with the
+ID of the caller's job, which is `ci` in this guide.
+
+`checks`, `build` and `package` start at once, and the three test jobs wait for `build`. Every job
+runs on `ubuntu-latest`, on a runner of its own.
+
+**When it is worth calling.** One repository needs only one workflow of its own that calls its root
+commands. The shared workflow earns its place with a second repository on the same stack, which
+would otherwise copy the first one's jobs and drift from them. The commands are the same in both
+cases, so a repository that starts alone loses nothing when it adopts the workflow later.
+
+It does not release, deploy or run on a schedule ([what stays](#what-stays-in-each-repository)).
+
+## The commands a repository provides
+
+The commands are scripts in the root `package.json`. The workflow runs them with `npm run` or
+`pnpm run`.
+
+| Command | It must | It must not |
+| --- | --- | --- |
+| `verify` | Check formatting, lint and the repository's own rules | Expect build outputs: it runs without `build` before it, and builds what it needs |
+| `build` | Restore and build everything that the test commands use | Leave a needed output where Git does not ignore it, or outside the repository |
+| `test` | Run the unit tests and the other fast tests | Build in CI |
+| `test:integration` | Run the tests that start a broker, several containers or other processes | Build in CI |
+| `test:app` | Run the system tests, or its share of them when there are several shards | Build in CI, or pass when it did not run its share |
+| `package` | Pack the packages, check them, and copy them to `CI_PACKAGES_DIR`. Only for a library, with `package: true` | Expect the outputs of `build`: it restores and builds by itself |
+
+The first five commands always run, so each of them must exist. One with nothing to do exits with 0.
+
+**What the test jobs get from `build`.** The archive holds every file in the repository that Git
+ignores after the build, such as `bin`, `obj` and generated sources, except `node_modules` and `.nx`.
+A file that Git does not ignore is not in it. Neither is anything outside the repository: a command
+that needs a browser, a trusted certificate or a global tool installs it itself, in the job that uses
+it. The NuGet packages folder is cached separately.
+
+**Local runs.** GitHub sets [`CI`](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
+to `true`, so a test command can build first on a developer's machine and skip that in CI.
+
+The workflow also reads these files in the root of the repository:
+
+| File | Why |
 | --- | --- |
-| `.github/workflows/ci.yml` | Reusable validation: `checks`, `build`, `test`, `integration`, `app`, `package`, and the aggregate `required` |
+| `.node-version` | The Node.js version to install |
+| `global.json` | The .NET SDK version to install |
+| `package-lock.json`, for npm | `npm ci --ignore-scripts` runs in every job that runs a command and [needs it](https://docs.npmjs.com/cli/commands/npm-ci/), also when the root has no dependencies |
+| `pnpm-lock.yaml`, for pnpm | `pnpm install --frozen-lockfile` runs in every job that runs a command |
+| `packageManager` in `package.json`, for pnpm | [`pnpm/action-setup`](https://github.com/pnpm/action-setup#version) takes the pnpm version from it |
+| `commitlint.config.mjs`, optional | [Commit message rules](#commit-messages-and-pull-request-titles) |
 
-## The shape
+With npm, no lifecycle script runs on install. With pnpm, the repository's own ones do, such as
+`prepare`, because the workflow does not pass
+[`--ignore-scripts`](https://pnpm.io/cli/install#--ignore-scripts).
 
-- **Jobs.** `checks` (pull request title, commit messages, then `run verify`), `build` (`run build`, once), `test`,
-  `integration` and `app` (each restores the build and runs its command), `package` (only with `package: true`),
-  and `required`, which passes only when every other job passed. `required` is the one check a ruleset names. On a
-  caller job called `ci` it is reported as **`ci / required`**, so adding or renaming a job never changes a ruleset.
-- **Triggers.** Pull requests that are ready for review, and every push to `main`. A draft runs nothing: the caller
-  job is skipped, so the run reports one skipped check named `ci` and never `ci / required`; the ruleset therefore
-  sees no result for that head until the pull request is ready. Editing a pull request starts no run, so callers leave
-  `edited` out of the trigger: GitHub
-  [evaluates only the latest check suite of a workflow](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks),
-  and a run that an edit starts and the caller job skips would hide a passed `ci / required` and block the merge. After
-  correcting a title that failed `checks`, rerun the failed jobs; they read the current title.
-- **Cancelling.** A newer run of the same pull request cancels the older one. Runs of pushes to `main` are never
-  cancelled, so every merge gets its own verdict (XP-02). The concurrency group sits on the caller job, not the
-  workflow, so a skipped event (a draft push) never cancels a run in progress.
-- **Scope.** Each command decides what it runs; the workflow sets no variable for it. A command that selects by change
-  can read `GITHUB_BASE_REF` and `GITHUB_HEAD_REF`, which
-  [GitHub sets](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
-  for a pull request. They are the names of the target and source branch, not commit IDs. On a push they are empty, so
-  the command tests for a value that is not empty. The checkout has the full history, so it can compare `HEAD` with
-  `origin/$GITHUB_BASE_REF`. It must run everything on a push to `main` and on a Release Please pull request, which has
-  both names too: its `GITHUB_HEAD_REF` starts with `release-please--`. That makes the release pull request's run the
-  release validation.
-- **Build once.** `build` archives everything the build wrote that Git ignores (`bin`, `obj`, generated files),
-  except `node_modules` and `.nx`, and the test jobs extract it before their command. The NuGet packages folder is
-  cached by the build and restored by the test jobs. Test commands therefore do not build (CI-102).
-- **System tests** run in `app`, on pull requests and on `main`. On a caller job called `ci` it is reported as
-  `ci / system tests`; with more than one shard the shard number follows, as in `ci / system tests (2)`.
-- **Release.** Release Please keeps a release pull request open. Its CI run, under the same required check, is the
-  validation; merging it is the decision to publish. The release workflow is each repository's own.
-- **Environment.** Every job sets `ASPIRE_CONTAINER_RUNTIME=docker`: Docker is the only container runtime the callers
-  use (CI-101). Runners are `ubuntu-latest`; a label cannot pin an image build.
+## The caller
 
-## Repository commands
+The caller is one file, `.github/workflows/ci.yml`. In both examples, `<sha>` stands for the full
+commit SHA of a [release of this repository](https://github.com/oxface/workflows/releases) and
+`<version>` for its tag, in the form `v1.2.3`. This prints the SHA of a tag:
 
-CI calls only these scripts of the root `package.json`, with `npm run` or `pnpm run` (input `package-manager`;
-any value but exactly `npm` or `pnpm` fails before a command runs, and `ci / required` fails with it).
-Every repository provides the commands of the jobs it runs; a command with nothing to do exits 0.
+```sh
+gh api repos/oxface/workflows/commits/<version> --jq .sha
+```
 
-| Command | Job | What it must do |
-| --- | --- | --- |
-| `verify` | `checks` | Formatting, lint and repository rules. Runs without `build` before it; may build what it needs |
-| `build` | `build` | Restore and build everything the test commands use, once |
-| `test` | `test` | Unit and other fast tests, without building |
-| `test:integration` | `integration` | Tests that start containers on Docker, without building |
-| `test:app` | `app` | The application end to end: Wholesale in Gloaming, browser journeys in Umbrine. Without building |
-| `package` | `package` | Pack, check the package set and smoke-test it. Only where `package: true` |
+Keep the comment with the version: Renovate updates a pinned SHA
+[only with it](https://docs.renovatebot.com/modules/manager/github-actions/).
 
-Environment the workflow provides to the commands:
+### A library, with npm
 
-| Variable | When | Meaning |
-| --- | --- | --- |
-| `CI_REPORTS_DIR` | test jobs, `package` | Directory for reports; retained for 7 days when not empty |
-| `CI_SHARD_INDEX`, `CI_SHARD_TOTAL` | `app` | This job's shard (from 1) and the number of shards (input `app-shards`, 1 by default; more shards finish sooner but cost more minutes) |
-| `CI_PACKAGES_DIR` | `package` | Where the command writes the `.nupkg` and `.snupkg` files; uploaded as an artifact |
-| `ASPIRE_CONTAINER_RUNTIME` | every job | `docker` |
-
-Not commands: the pull request title is checked by
-[`amannn/action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request), and commit
-messages by [`wagoid/commitlint-github-action`](https://github.com/wagoid/commitlint-github-action), which reads the
-repository's root `commitlint.config.mjs` and falls back to `@commitlint/config-conventional` when there is none.
-
-## Callers
-
-Callers pin a release of this repository by its full commit SHA, with the version in a comment
-(`@<sha> # vX.Y.Z`). The comment lets Renovate propose the next release; it never updates a bare SHA. Every caller
-grants the permissions the reusable jobs ask for; a caller that grants less fails at start-up.
-
-### Gloaming
-
-`.github/workflows/ci.yml`:
+[Gloaming's caller](https://github.com/oxface/gloaming/blob/main/.github/workflows/ci.yml) has this
+form.
 
 ```yaml
 name: CI
+
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
+
 permissions:
   contents: read
   pull-requests: read
+
 jobs:
   ci:
     # Drafts run nothing.
     if: github.event_name == 'push' || !github.event.pull_request.draft
-    # Per job, so that a skipped event never cancels a run. Pushes to main always finish.
+    # A newer push to a pull request cancels its older run. Pushes to main always finish.
     concurrency:
       group: ci-${{ github.event.pull_request.number || github.sha }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    uses: oxface/workflows/.github/workflows/ci.yml@<sha> # vX.Y.Z
+    uses: oxface/workflows/.github/workflows/ci.yml@<sha> # <version>
     with:
       package: true
 ```
 
-### Umbrine
+### An application, with pnpm
 
-`.github/workflows/ci.yml` is Gloaming's caller with a different `with`:
+Only the `with` block differs. An application that uses npm and one shard needs no `with` at all.
 
 ```yaml
-    uses: oxface/workflows/.github/workflows/ci.yml@<sha> # vX.Y.Z
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  ci:
+    # Drafts run nothing.
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    # A newer push to a pull request cancels its older run. Pushes to main always finish.
+    concurrency:
+      group: ci-${{ github.event.pull_request.number || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    uses: oxface/workflows/.github/workflows/ci.yml@<sha> # <version>
     with:
       package-manager: pnpm
-      # A starting value; the adoption card sets it from the measured browser time.
-      app-shards: 2
+      app-shards: 3
 ```
 
-## Commit IDs: SHA-1 and SHA-256
+### Why the caller looks like this
 
-A SHA-256 repository has commit IDs of 64 hexadecimal characters; Gloaming's and Umbrine's have 40. The shared
-workflow is written for both: no step parses a commit ID.
+- **The draft gate is in the caller** so that a draft reports one skipped check named `ci` and never
+  `ci / required`. Inside the shared workflow it would skip `ci / required` itself, and GitHub
+  [counts a skipped job as passed](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks).
+  On a draft the required check therefore waits. `ready_for_review` in the triggers starts the run that
+  reports it, so keep it.
+- **The concurrency group is in the caller** because it follows from the triggers, which the caller
+  owns. GitHub also warns against
+  [the same group in a caller and in the workflow it calls](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#supported-keywords-for-jobs-that-call-a-reusable-workflow).
+  It is on the job, because a group on the workflow would include the runs of drafts: a push to a draft,
+  which runs nothing, would cancel a run in progress.
+- **Each push to `main` has a group of its own**, its commit SHA, so every merge gets a result.
+- **`edited` is not a trigger.** GitHub reads a required check
+  [from the newest run of a workflow only](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+  A run for every edit of the description would replace a finished result and start everything again.
+- **Both permissions are needed.** `checks` reads the pull request, and a called workflow
+  [cannot raise the permissions that its caller grants](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#supported-keywords-for-jobs-that-call-a-reusable-workflow).
+  With less, the run fails at the start, without any job, and actionlint does not report it.
 
-Not run on a SHA-256 repository: the two lint actions. Run a one-job workflow
-that checks out and reads a 64-character `HEAD` before adding a caller to such a repository.
+## Inputs and variables
 
-## Settings each repository changes with its caller
-
-- The `main` ruleset requires `ci / required` (in Umbrine today: `Repository integrity`), bound to the GitHub Actions
-  app.
-- Actions setting `sha_pinning_required: true`, which replaces the pin test listed below.
-- With a Release Please workflow: permission for the workflow token to create pull requests.
-
-## Umbrine: what happens to each workflow and job
-
-| Today (`origin/main`) | New shape | Disposition |
+| Input | Default | Meaning |
 | --- | --- | --- |
-| `ci.yml`, pull request types without `edited`, push to `main`, `workflow_dispatch` | CI caller | Kept, with Gloaming's shape; `workflow_dispatch` goes with the lockfile workflow (below) |
-| `ci.yml` job `repository` (deferred name for drafts) | `required` and the caller's draft gate | Replaced by `re-actors/alls-green` |
-| `validation.yml` (reusable job graph) | Reusable `ci.yml` | Replaced |
-| `ci-plan.yml` and `eng/repository/ci/plan.mjs`, `selection.mjs` (path planner, `nrwl/nx-set-shas`) | `GITHUB_BASE_REF`, read by the commands | Replaced: each command runs `nx affected` against the base branch on a pull request; `main` and the release pull request run everything |
-| `validation.yml` job `verify` and `ci/verify.mjs` (reconciles plan, job results and browser reports) | `required`, and `test:app` | Replaced: alls-green checks job results; `test:app` must fail when a selected journey did not run, the guarantee `verify.mjs` gives today |
-| `ci-release-build.yml` (Release build archived by path) | `build` | Replaced by the shared archive of ignored build outputs |
-| `repository-checks.yml`: Prettier, CSharpier, oxlint, `version:check`, Roslyn style, `generate:api:check`, `ci:web`, `check:e2e` | `checks`, `run verify` | Moved into a repository command; `test:affected --backend-only` moves to `test` and `test:integration` |
-| `repository-checks.yml`: commitlint on PR commits (no title check) | `checks` | Replaced by the two Marketplace actions; the root `commitlint.config.mjs` stays and is read by the action |
-| `validation.yml` job `tests` (`test:repository`) | `run verify` | Moved into a repository command |
-| `ci-browsers.yml` (matrix from the planner) | `app` with `app-shards` | Replaced: `test:app` shards with `CI_SHARD_INDEX` and `CI_SHARD_TOTAL` (Playwright `--shard`) |
-| `.github/actions/setup` (Node, .NET, pnpm, locked restore) | Setup steps of the reusable workflow | Replaced; `dotnet restore --locked-mode` moves into `run build` |
-| `.github/actions/release-build` (artifact restore, certificate trust, Aspire runtime) | Build archive, `run test:app` | Replaced for the artifact; certificate trust and Aspire preparation move into the commands that need them |
-| `extended-validation.yml`: job `coverage` (looks up a verified night and skips), `validation`, and the `Extended validation` gate | The repository's own nightly workflow | Kept as nightly, one job running `test:extended`; the browser suite moves to `test:app`, which runs it in full on every push to `main`; the lookup and the gate are deleted: the repository is public, so a repeated night costs no money, and nothing requires the nightly check |
-| `performance.yml` (k6 profile on dispatch) | Manual dispatch of that nightly workflow | Replaced: dispatch `test:performance:smoke`, `baseline` or `steady` |
-| `release.yml` jobs `release-please`, `select` | The repository's own `release.yml` | Kept |
-| `release.yml` `select`: validated-run lookup (lines 95-119) | Required check on the release pull request | Deleted: the release pull request's run (everything, on a `release-please--` branch) is the validation, and the ruleset does not let it merge without `ci / required`. Remove `draft-pull-request` from `release-please-config.json`, because a draft runs nothing |
-| `release.yml` job `announce` | The repository's own `release.yml` | Kept |
-| `nuget-lockfiles.yml` (Dependabot lock repair on `pull_request_target`, then dispatches CI) | Renovate | Deleted with `eng/repository/nuget-locks/`: Renovate refreshes `packages.lock.json` itself ([renovate.md](renovate.md#lock-files)) |
-| `eng/repository/workflows/action-pins.test.mjs` | Setting `sha_pinning_required` | Replaced by the repository setting |
-| `eng/repository/workflows/validation-workflow.test.mjs`, `release-workflow.test.mjs`, and the tests of the deleted `ci/*.mjs` | Nothing | Deleted with the YAML and scripts they test |
-| `eng/repository/workflows/dependabot-gloaming.test.mjs`, `.github/dependabot.yml` | Renovate preset | Replaced by `.github/renovate.json`, which extends the preset, where the `Gloaming.*` rule lives ([renovate.md](renovate.md)) |
-| `runs-on: ubuntu-26.04` | `ubuntu-latest` | Replaced (CI-101: a label does not pin an image) |
+| `package-manager` | `npm` | Exactly `npm` or `pnpm`, in lower case. Any other value fails before a command runs |
+| `package` | `false` | `true` runs the `package` job |
+| `app-shards` | `1` | The number of parallel system test jobs, a whole number from 1 to 99 |
 
-## Commands each repository adds or changes
+The commands receive these variables:
 
-### Umbrine (`pnpm`)
-
-| Command | Today | Change |
+| Variable | Where | Meaning |
 | --- | --- | --- |
-| `build` | `build:dotnet`, `generate:api`, `build:web` | Restore with `--locked-mode`; build everything the tests use |
-| `test` | `run-suites.mjs backend` | Affected on ordinary pull requests, full on `main` and release pull requests; no build |
-| `test:integration` | `run-suites.mjs integration` | Affected on ordinary pull requests, full on `main` and release pull requests; no build |
-| `test:app` | `test:e2e`, `ci:browser` | Add: affected journeys, sharded by `CI_SHARD_INDEX` and `CI_SHARD_TOTAL`; certificate trust, Aspire runtime, Chromium |
-| `verify` | `format:check`, `lint`, `version:check`, `generate:api:check`, `check:e2e`, `test:repository`, `ci:web` | Add as one command |
-| `test:extended` | `extended-validation.yml` | Add: performance, and coverage once it exists. The full browser suite runs in `test:app`, the offline evaluations in `test` |
-| `ci:plan`, `ci:verify`, `ci:browser`, `ci:web` | planner scripts | Delete with the planner; keep what `test:app` and `verify` reuse |
+| `CI_REPORTS_DIR` | `test`, `test:integration`, `test:app`, `package` | A directory for reports. What a command writes there is kept as an artifact for 7 days, also when the command fails |
+| `CI_SHARD_INDEX` | `test:app` | The number of this shard, counted from 1 |
+| `CI_SHARD_TOTAL` | `test:app` | The number of shards, the value of `app-shards` |
+| `CI_PACKAGES_DIR` | `package` | The directory for the finished packages, kept as an artifact for 7 days. The job fails when it is empty |
+| `GITHUB_BASE_REF`, `GITHUB_HEAD_REF` | every command | On a pull request, the names of the target and the source branch. [GitHub sets them](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables) |
+| `ASPIRE_CONTAINER_RUNTIME` | every command | `docker` |
+
+- The two directories do not exist yet when a command starts, so it creates the one it writes to.
+- The workflow declares no secrets, and the commands receive no GitHub token.
+- An `env` block in the caller
+  [does not reach the commands](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#limitations-of-reusable-workflows).
+  A setting that a command needs belongs in the command.
+- The workflow also sets `DOTNET_NOLOGO`, `DOTNET_CLI_TELEMETRY_OPTOUT` and `PACKAGE_MANAGER` for its own
+  steps. Do not read them in a command.
+
+**Selecting tests by change.** The workflow selects nothing: each command decides what it runs. Start
+with everything on every run. A command that selects by change follows these rules:
+
+- It compares `HEAD` with `origin/$GITHUB_BASE_REF`. The checkout has the full history. The two
+  variables hold branch names, not commit IDs.
+- It runs everything on a push, where both variables have no value. It tests for a value that is not
+  empty, not for a variable that exists.
+- It runs everything on a Release Please pull request, whose `GITHUB_HEAD_REF` starts with
+  `release-please--`. That run is the validation of the release.
+
+## Test suites and shards
+
+### A suffix for each suite
+
+The name of a test project selects its suite. The suffix says what the suite starts, not how long it
+takes:
+
+| Suffix | The suite starts | Command |
+| --- | --- | --- |
+| `.Tests` | Nothing, or at most one database container | `test` |
+| `.IntegrationTests` | A broker, several containers or other processes | `test:integration` |
+| `.SystemTests` | The whole application, often with a browser | `test:app` |
+
+One line then runs a suite, and a new test project needs no change in CI:
+
+```sh
+dotnet test --test-modules '**/bin/Debug/net11.0/*.Tests.dll'
+dotnet test --test-modules '**/bin/Debug/net11.0/*.IntegrationTests.dll'
+dotnet test --test-modules '**/bin/Debug/net11.0/*.SystemTests.dll'
+```
+
+- [`--test-modules`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-test-mtp#options) runs
+  test assemblies that are already built, so it fits the restored build outputs. It needs
+  Microsoft.Testing.Platform as the
+  [test runner in `global.json`](https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-with-dotnet-test).
+- The folder names the build configuration and the target framework. Change both with the build.
+- `*.Tests.dll` does not match `App.IntegrationTests.dll`, because the dot is part of the pattern.
+- No pattern runs a test project without a known suffix. Add a test that fails for such a project.
+- A line that matches no assembly fails. Until a repository has a suite, its command is `exit 0`.
+
+[Gloaming's `package.json`](https://github.com/oxface/gloaming/blob/main/package.json) has the first two
+commands with their report options, and
+[`test-suite.ts`](https://github.com/oxface/gloaming/blob/main/eng/repository/test-suite.ts) has the
+third, with the browser and the certificate it needs. Its
+[test strategy](https://github.com/oxface/gloaming/blob/main/tests/STRATEGY.md#suite-suffixes) says
+what each suite may start.
+
+### The number of shards
+
+Each shard is a job that runs `test:app` with its own `CI_SHARD_INDEX`. The workflow does not divide
+the tests; the command does. Playwright's test runner, for example, takes
+[`--shard=$CI_SHARD_INDEX/$CI_SHARD_TOTAL`](https://playwright.dev/docs/test-sharding). A command that
+ignores the two variables runs everything in every shard.
+
+Choose the number from a measured run:
+
+1. Run with one shard. From the `ci / system tests` job, take the minutes of the step
+   `Test the application` (*T*) and of all other steps together (*S*). If one shard does not finish
+   within the limit of 60 minutes, start with more and add up their test steps.
+2. With *N* shards, a job takes about *S + T / N* minutes, and all of them together *N × S + T*.
+3. Take the smallest *N* that brings a job under the time you accept for a pull request, with room to
+   spare.
+4. Measure again. Shards are uneven, and none is shorter than the longest test that cannot be split.
+
+### The job names
+
+These are the names that [`gh pr checks`](https://cli.github.com/manual/gh_pr_checks) lists. With one
+shard, the system tests have no number:
+
+```text
+ci / checks
+ci / build
+ci / test
+ci / integration
+ci / system tests
+ci / package
+ci / required
+```
+
+With `app-shards: 3`, three jobs take the place of `ci / system tests`:
+
+```text
+ci / system tests (1)
+ci / system tests (2)
+ci / system tests (3)
+```
+
+`ci / package` is listed as skipped when `package` is off.
+
+## Repository settings
+
+- **Require only `ci / required`.** Add it to the ruleset of `main` as a
+  [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging),
+  with GitHub Actions as its source. It covers every other job, so a new job or another number of
+  shards changes no setting. Do not require `ci`: that is the name of the skipped check of a draft.
+- **Pin actions to a commit.** Turn on
+  [Require actions to be pinned to a full-length commit SHA](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
+  The shared workflow pins every action it uses. The setting does not cover reusable workflows, so pin
+  this one yourself, as in the examples.
+- **Allowed actions.** A repository that
+  [allows only selected actions and reusable workflows](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-select-actions-and-reusable-workflows-to-run)
+  allows `oxface/workflows/.github/workflows/ci.yml@*` and the actions that
+  [`ci.yml`](../.github/workflows/ci.yml) uses.
+- **Dependabot alerts.** Keep the dependency graph and
+  [Dependabot alerts](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts)
+  on. Renovate opens security fixes from them
+  ([what they cover](renovate.md#security-and-urgent-fixes)).
+
+## Commit messages and pull request titles
+
+`checks` holds both to [Conventional Commits](https://www.conventionalcommits.org/):
+
+- [`action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request) checks the
+  title of a pull request. A repository can
+  [use the title as the message of a squash merge](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests).
+- [`commitlint-github-action`](https://github.com/wagoid/commitlint-github-action) checks the commits of
+  a pull request, and on `main` the commits of the push.
+
+An edit of the title starts no run. After you correct a title, rerun `checks`: it reads the current one.
+
+commitlint reads `commitlint.config.mjs` in the root and uses
+[`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional)
+when there is none. That configuration limits the first line to 100 characters. The title check has no
+limit, so a long title can pass on the pull request and fail on `main`. This configuration turns the
+limit off:
+
+```js
+export default {
+  extends: ["@commitlint/config-conventional"],
+  rules: { "header-max-length": [0] },
+};
+```
+
+## Renovate
+
+This repository also holds a [Renovate](https://docs.renovatebot.com/) preset. Extend it in
+`.github/renovate.json` and add only the groups that are your own:
+
+```json
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>oxface/workflows"]
+}
+```
+
+[The Renovate guide](renovate.md) has the policy, the groups in the preset and the steps to adopt it.
+The preset and the workflow do not depend on each other.
+
+## What stays in each repository
+
+- **The release.** It depends on what the repository ships and where.
+- **Time budgets.** How long a run may take follows from the repository's tests. The limits of the jobs
+  only stop a run that hangs.
+- **Runs on a schedule.** A check that is too slow for every pull request gets a workflow of its own.
+- **Git hooks.** They serve the people who commit. CI does not read them or rely on them.
+- **Instructions for agents.** They describe how work is done in one repository. The commands are the
+  same for agents, people and CI.
+
+The workflow runs only the root commands. It neither needs nor looks for a task runner, a hook manager
+or a test planner behind them.
+
+Four principles carry over to every release workflow:
+
+1. **Tag first.** The tag names the commit that is released, before anything is built.
+2. **Build from the tag.** Check out the tag, and publish exactly the files that were built and checked
+   from it.
+3. **Wait for a person before anything irreversible.** An
+   [environment with required reviewers](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers)
+   does that for the job that publishes.
+4. **Announce last.** Publish the GitHub release only after the files are available.
+
+[Gloaming's release workflow](https://github.com/oxface/gloaming/blob/main/.github/workflows/release.yml)
+is an example for NuGet packages.
+
+A release pull request must pass `ci / required` like any other. When a workflow opens it with
+`GITHUB_TOKEN`, GitHub starts its runs only after someone with write access
+[approves them](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs).
+The repository must also
+[allow GitHub Actions to create pull requests](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository).
+Release Please must open it ready for review, because a draft runs nothing.
+
+## Adopting it step by step
+
+1. **The commands.** Add [the commands and files](#the-commands-a-repository-provides), and run the
+   commands in a fresh clone. The old workflow can call them too.
+2. **The caller, beside the old workflow.** Give it a file name that is free. Its concurrency group must
+   differ from the old one's, because
+   [a group spans the whole repository](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency).
+   Compare both on a few pull requests, and [choose the number of shards](#the-number-of-shards).
+3. **The required check.** Require `ci / required` in place of the old checks. GitHub accepts a check as
+   required only when it
+   [has passed in the last seven days](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
+   A pull request that has no run of the caller yet gets one from its next push, or when it is closed and
+   reopened.
+4. **The old files.** Delete the old workflow, and the scripts and actions that only it used.
+
+The order of the last two steps matters: a check that is still required but that no workflow reports
+blocks every merge.
+
+## Moving to a new version
+
+Renovate proposes each release as a pull request of its own
+([the policy](renovate.md#the-policy-the-preset-sets)). Without Renovate, change the SHA and the comment
+together. That pull request already runs the new version, so its `ci / required` is the test.
+
+A new major version means that a caller must change something. Its
+[release notes](https://github.com/oxface/workflows/releases) say what, and the
+[README](../README.md#releases) says what counts as such a change.
+
+### From 1.0.0 to 2.0.0
+
+A caller of `ci.yml` changes only the pin, unless one of these applies:
+
+| 2.0.0 | What the repository changes |
+| --- | --- |
+| The check `ci / app (1)` is named `ci / system tests` | A ruleset that requires the old name requires `ci / required` instead |
+| `NX_BASE` and `NX_HEAD` are no longer set | A command that reads them reads `GITHUB_BASE_REF` and `GITHUB_HEAD_REF`, which are branch names, and [decides itself when to run everything](#inputs-and-variables) |
+| `NX_DAEMON` and `NX_NO_CLOUD` are no longer set | A repository that wants the Nx daemon or Nx Cloud off sets that itself |
+| The reusable `release.yml` and `nightly.yml` and the action `nuget-publish` are gone | A caller moves those steps into its own workflow first. With `release.yml` go its outputs and the variable `CI_RELEASE_VERSION` |
+
+The inputs of `ci.yml`, the permissions and the check `ci / required` are the same in both versions.
