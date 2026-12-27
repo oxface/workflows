@@ -54,7 +54,17 @@ Not updated: `csharpier`, which is upgraded on purpose with the reformat in the 
 Renovate also proposes what Dependabot did not: the Node.js version in `.node-version` and the `engines` range, and
 container images that workflows start as services. Without a group, each dependency gets its own pull request.
 
-**Image versions in C# code** are updated only where a comment on the line above names the image:
+**Image versions in C# code** are updated in two forms. A literal that holds the whole reference,
+`"name:tag@sha256:digest"`, needs nothing else. A tag upgrade writes the new tag with its digest, and a digest that
+changes under the same tag is updated too. The name is lower-case and may carry a registry host, such as
+`ghcr.io/owner/image`, but not a port; the digest is 64 lower-case hex digits. A commented-out literal is read and
+updated too.
+
+```csharp
+new PostgreSqlBuilder("postgres:18.6@sha256:<64 hex digits>")
+```
+
+A version on its own needs a comment on the line above that names the image:
 
 ```csharp
 // renovate: datasource=docker depName=postgres
@@ -62,8 +72,20 @@ container images that workflows start as services. Without a group, each depende
 ```
 
 Renovate takes the first quoted text after the comment as the version, so nothing else in quotes may stand between
-them. Keycloak's own registry gives no publication dates, so its comment names the GitHub releases instead:
-`datasource=github-releases depName=keycloak/keycloak`.
+them. A whole `name:tag@sha256:digest` literal takes no `// renovate:` comment: with one, the comment's pattern reads
+the whole literal as a version as well. Keycloak's own registry gives no publication dates, so its comment names the
+GitHub releases instead: `datasource=github-releases depName=keycloak/keycloak`.
+
+A repository's own `customManagers` are added to the preset's. A copy of the literal manager therefore needs the same
+`autoReplaceStringTemplate`: without it, an update of a short tag such as `8` can end in `update failure`.
+
+**Folders that are read.** [`config:recommended`](https://docs.renovatebot.com/presets-default/#ignoremodulesandtests)
+skips `node_modules`, `bower_components`, `vendor`, `examples`, `__tests__`, `test`, `tests`, `__fixtures__`,
+`.mise/locks` and `.config/mise/locks`. Testcontainers images and the k6 image version live in `tests`. The preset's
+[`ignorePaths`](https://docs.renovatebot.com/configuration-options/#ignorepaths) replaces that list with
+`**/node_modules/**` alone. NuGet files are the exception: `config:recommended` gives that manager its own list, the
+same without `__tests__`, `test` and `tests`, which the preset leaves in place. A repository that writes its own
+`ignorePaths` replaces the preset's list, so it names `node_modules` again.
 
 ## What the wait does not do
 
@@ -141,22 +163,13 @@ One pull request per repository, on its own card:
 
 ### Gloaming
 
+The preset reads image literals in C# only: while `eng/repository/images.ts` holds an image, Gloaming also keeps a copy
+of the preset's literal manager with that one file in `managerFilePatterns`.
+
 ```json
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>oxface/workflows"],
-  "ignorePaths": ["**/node_modules/**"],
-  "customManagers": [
-    {
-      "description": "Testcontainers builders and the repository commands (eng/repository/images.ts) name their image as a tag plus digest literal; updating it with the test images keeps one reference per image name.",
-      "customType": "regex",
-      "managerFilePatterns": ["/\\.cs$/", "/^eng\\/repository\\/images\\.ts$/"],
-      "matchStrings": [
-        "\"(?<depName>[a-z0-9][a-z0-9._/-]*):(?<currentValue>[A-Za-z0-9._-]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
-      ],
-      "datasourceTemplate": "docker"
-    }
-  ],
   "packageRules": [
     {
       "description": "An Agent Framework or AI evaluation release can raise the Microsoft.Extensions major, so they move with the .NET release train.",
@@ -186,7 +199,6 @@ One pull request per repository, on its own card:
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["github>oxface/workflows"],
-  "ignorePaths": ["**/node_modules/**"],
   "packageRules": [
     {
       "matchPackageNames": ["@tanstack/*"],
@@ -239,8 +251,6 @@ One pull request per repository, on its own card:
   ]
 }
 ```
-
-`ignorePaths` replaces Renovate's default list, which skips `tests/`, where the k6 image version lives.
 
 `Gloaming.*` needs no rule of its own: [the preset has it](#the-policy-the-preset-sets).
 
