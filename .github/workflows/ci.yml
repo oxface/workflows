@@ -16,8 +16,8 @@ on:
         default: false
       app-shards:
         description: Parallel app jobs; each receives CI_SHARD_INDEX and CI_SHARD_TOTAL.
-        type: number
-        default: 1
+        type: string
+        default: '[""]'
 
 permissions:
   contents: read
@@ -83,22 +83,11 @@ jobs:
     timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      shards: ${{ steps.shards.outputs.shards }}
     steps:
       # Once, here: no test job runs without this one, and `required` fails with it.
       - name: Refuse another package manager
         if: inputs.package-manager != 'npm' && inputs.package-manager != 'pnpm'
         run: echo "::error::package-manager must be npm or pnpm, not $PACKAGE_MANAGER." && exit 1
-      - name: Plan the app shards
-        id: shards
-        env:
-          SHARDS: ${{ inputs.app-shards }}
-        run: |
-          if [[ ! "$SHARDS" =~ ^[1-9][0-9]?$ ]]; then
-            printf '::error::app-shards must be a whole number from 1 to 99, not %s.\n' "$SHARDS"
-            exit 1
-          fi
-          printf 'shards=[%s]\n' "$(seq -s , 1 "$SHARDS")" >> "$GITHUB_OUTPUT"
       - *checkout
       # Before the Node packages, so that hashing the project files does not walk node_modules.
       - &nuget-cache
@@ -211,8 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # An empty value for a single shard keeps the shard number out of the job's name.
-        shard: ${{ inputs.app-shards > 1 && fromJSON(needs.build.outputs.shards) || fromJSON('[""]') }}
+        shard: ${{ fromJSON(inputs.app-shards) }}
     steps:
       - *checkout
       - *restore-nuget
@@ -227,7 +215,7 @@ jobs:
         env:
           CI_REPORTS_DIR: ${{ runner.temp }}/reports
           CI_SHARD_INDEX: ${{ matrix.shard || 1 }}
-          CI_SHARD_TOTAL: ${{ inputs.app-shards }}
+          CI_SHARD_TOTAL: ${{ strategy.job-total }}
         run: '"$PACKAGE_MANAGER" run test:app'
       - *upload-reports
 
