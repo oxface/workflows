@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/oxface/workflows/compare/v2.1.0...v2.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* compress repeated files in the build outputs once ([9b26c5f](https://github.com/oxface/workflows/commit/9b26c5f37b494512673074a17166675b552c08c9))
+
 ## [2.1.0](https://github.com/oxface/workflows/compare/v2.0.0...v2.1.0) (2026-12-28)
 
 
