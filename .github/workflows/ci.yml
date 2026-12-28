@@ -133,11 +133,14 @@ jobs:
         run: '"$PACKAGE_MANAGER" run build'
       # Everything the build wrote that Git ignores (bin, obj, generated files), without Node
       # packages, which every job installs itself. tar keeps the timestamps.
+      # Projects can share dependencies. A 1 GiB window lets zstd find copies farther
+      # apart than its default window of about 2 MiB.
       - name: Archive the build outputs
         run: |
           git ls-files -z --others --ignored --exclude-standard --directory |
             { grep -zvE '(^|/)(node_modules|\.nx)/' || true; } |
-            tar --zstd --create --file "$RUNNER_TEMP/build-$GITHUB_RUN_ATTEMPT.tar.zst" --null --files-from -
+            tar --use-compress-program 'zstd -T0 --long=30' --create \
+              --file "$RUNNER_TEMP/build-$GITHUB_RUN_ATTEMPT.tar.zst" --null --files-from -
       - name: Retain the build outputs
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -176,12 +179,13 @@ jobs:
           digest-mismatch: error
       # The archive carries the attempt number of the build that wrote it, which differs from this
       # job's when only failed jobs are rerun.
+      # `--long=30` lets zstd read the 1 GiB window. Its default limit is 128 MiB.
       - &extract-build
         name: Restore the build outputs
         run: |
           shopt -s failglob
           for archive in "$RUNNER_TEMP"/build/build-*.tar.zst; do
-            tar --zstd --extract --file "$archive"
+            tar --use-compress-program 'zstd -d --long=30' --extract --file "$archive"
           done
       - name: Test
         env:
