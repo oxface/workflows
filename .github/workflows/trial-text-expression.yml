@@ -1,0 +1,12 @@
+name: 'trial: text from an expression'
+on:
+  pull_request:
+    branches: [scratch/integration-shards-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@85a131ddbdd5bef72bd44f6691d9adc0611db6c8
+    with:
+      integration-shards: ${{ 'two' }}

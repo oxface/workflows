@@ -1,0 +1,10 @@
+name: 'before: build fails'
+on:
+  pull_request:
+    branches: [scratch/integration-shards-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@28d3c82f5b1ab5482883a28d5be8bb508ba3eafa
