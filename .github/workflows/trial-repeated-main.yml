@@ -1,0 +1,13 @@
+name: 'trial: repeated output on main'
+on:
+  pull_request:
+    branches: [scratch/build-output-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@a712f8acc6582975e266994c5164ccb61328a8ef
+    with:
+      integration-shards: 2
+      app-shards: 2

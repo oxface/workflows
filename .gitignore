@@ -1,0 +1,5 @@
+[Dd]ebug/
+**/[Bb]in/*
+[Oo]bj/
+.artifacts/
+node_modules/

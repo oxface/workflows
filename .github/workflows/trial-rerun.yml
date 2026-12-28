@@ -1,0 +1,10 @@
+name: 'trial: rerun'
+on:
+  pull_request:
+    branches: [scratch/build-output-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@149ba6ac90403d30adb864ceab298b083e995bbe

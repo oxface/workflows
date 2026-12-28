@@ -1,0 +1,11 @@
+{
+  "name": "build-output-trial",
+  "private": true,
+  "scripts": {
+    "verify": "echo verify",
+    "build": "bash trial/build.sh",
+    "test": "bash trial/check.sh test",
+    "test:integration": "bash trial/check.sh integration",
+    "test:app": "bash trial/check.sh app"
+  }
+}
