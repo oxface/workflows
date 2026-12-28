@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.0](https://github.com/oxface/workflows/compare/v2.0.0...v2.1.0) (2026-12-28)
+
+
+### Features
+
+* run the integration tests in parallel shards ([c923bd6](https://github.com/oxface/workflows/commit/c923bd683e6795883b0fa03a1074013c997f577f))
+
 ## [2.0.0](https://github.com/oxface/workflows/compare/v1.0.0...v2.0.0) (2026-12-27)
 
 
