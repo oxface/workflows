@@ -23,7 +23,7 @@ workflow runs them.
 | `checks` | `ci / checks` | Checks the pull request title and the commit messages, then runs `verify` | 30 min |
 | `build` | `ci / build` | Runs `build` once and archives the outputs for the test jobs | 30 min |
 | `test` | `ci / test` | Restores the build outputs and runs `test` | 45 min |
-| `integration` | `ci / integration` | Restores the build outputs and runs `test:integration` | 60 min |
+| `integration` | `ci / integration` | Restores the build outputs and runs `test:integration`, in one or more shards | 60 min |
 | `app` | `ci / system tests` | Restores the build outputs and runs `test:app`, in one or more shards | 60 min |
 | `package` | `ci / package` | Runs `package`. Skipped unless the caller sets `package: true` | 30 min |
 | `required` | `ci / required` | Passes only when every other job passed; `package` may be skipped when it is off | 5 min |
@@ -51,7 +51,7 @@ The commands are scripts in the root `package.json`. The workflow runs them with
 | `verify` | Check formatting, lint and the repository's own rules | Expect build outputs: it runs without `build` before it, and builds what it needs |
 | `build` | Restore and build everything that the test commands use | Leave a needed output where Git does not ignore it, or outside the repository |
 | `test` | Run the unit tests and the other fast tests | Build in CI |
-| `test:integration` | Run the tests that start a broker, several containers or other processes | Build in CI |
+| `test:integration` | Run the tests that start a broker, several containers or other processes, or its share of them when there are several shards | Build in CI, or pass when it did not run its share |
 | `test:app` | Run the system tests, or its share of them when there are several shards | Build in CI, or pass when it did not run its share |
 | `package` | Pack the packages, check them, and copy them to `CI_PACKAGES_DIR`. Only for a library, with `package: true` | Expect the outputs of `build`: it restores and builds by itself |
 
@@ -183,14 +183,15 @@ jobs:
 | `package-manager` | `npm` | Exactly `npm` or `pnpm`, in lower case. Any other value fails before a command runs |
 | `package` | `false` | `true` runs the `package` job |
 | `app-shards` | `1` | The number of parallel system test jobs, a whole number from 1 to 99 |
+| `integration-shards` | `1` | The number of parallel integration test jobs, a whole number from 1 to 99 |
 
 The commands receive these variables:
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
 | `CI_REPORTS_DIR` | `test`, `test:integration`, `test:app`, `package` | A directory for reports. What a command writes there is kept as an artifact for 7 days, also when the command fails |
-| `CI_SHARD_INDEX` | `test:app` | The number of this shard, counted from 1 |
-| `CI_SHARD_TOTAL` | `test:app` | The number of shards, the value of `app-shards` |
+| `CI_SHARD_INDEX` | `test:integration`, `test:app` | The number of this shard, counted from 1 |
+| `CI_SHARD_TOTAL` | `test:integration`, `test:app` | The number of shards: `integration-shards` in `test:integration`, `app-shards` in `test:app` |
 | `CI_PACKAGES_DIR` | `package` | The directory for the finished packages, kept as an artifact for 7 days. The job fails when it is empty |
 | `GITHUB_BASE_REF`, `GITHUB_HEAD_REF` | every command | On a pull request, the names of the target and the source branch. [GitHub sets them](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables) |
 | `ASPIRE_CONTAINER_RUNTIME` | every command | `docker` |
@@ -252,25 +253,34 @@ what each suite may start.
 
 ### The number of shards
 
-Each shard is a job that runs `test:app` with its own `CI_SHARD_INDEX`. The workflow does not divide
-the tests; the command does. Playwright's test runner, for example, takes
-[`--shard=$CI_SHARD_INDEX/$CI_SHARD_TOTAL`](https://playwright.dev/docs/test-sharding). A command that
-ignores the two variables runs everything in every shard.
+Each shard is a job that runs `test:integration` or `test:app` with its own `CI_SHARD_INDEX`.
+`integration-shards` and `app-shards` set the two numbers, each for its own command. The workflow
+does not divide the tests; the command does. A command that ignores the two variables runs
+everything in every shard. When a suite has several shards, each command must fail if it has no
+share or runs no tests.
 
-Choose the number from a measured run:
+- `test:integration` can give each shard its own
+  [`--test-modules` patterns](#a-suffix-for-each-suite). Together they must match every integration
+  test project, so that a new project is not left out.
+- Playwright's test runner, for example, takes
+  [`--shard=$CI_SHARD_INDEX/$CI_SHARD_TOTAL`](https://playwright.dev/docs/test-sharding).
 
-1. Run with one shard. From the `ci / system tests` job, take the minutes of the step
-   `Test the application` (*T*) and of all other steps together (*S*). If one shard does not finish
-   within the limit of 60 minutes, start with more and add up their test steps.
+Choose each number from a measured run:
+
+1. Run with one shard. From the `ci / integration` or `ci / system tests` job, take the minutes of
+   its test step, `Test with containers on Docker` or `Test the application` (*T*), and of all other
+   steps together (*S*). If one shard does not finish within the limit of 60 minutes, start with
+   more and add up their test steps.
 2. With *N* shards, a job takes about *S + T / N* minutes, and all of them together *N × S + T*.
 3. Take the smallest *N* that brings a job under the time you accept for a pull request, with room to
    spare.
-4. Measure again. Shards are uneven, and none is shorter than the longest test that cannot be split.
+4. Measure again. Shards can take different times, and the slowest takes at least as long as the
+   longest test or project that runs as a unit.
 
 ### The job names
 
 These are the names that [`gh pr checks`](https://cli.github.com/manual/gh_pr_checks) lists. With one
-shard, the system tests have no number:
+shard, the integration tests and the system tests have no number:
 
 ```text
 ci / checks
@@ -280,6 +290,13 @@ ci / integration
 ci / system tests
 ci / package
 ci / required
+```
+
+With `integration-shards: 2`, two jobs take the place of `ci / integration`:
+
+```text
+ci / integration (1)
+ci / integration (2)
 ```
 
 With `app-shards: 3`, three jobs take the place of `ci / system tests`:
