@@ -18,6 +18,10 @@ on:
         description: Parallel app jobs; each receives CI_SHARD_INDEX and CI_SHARD_TOTAL.
         type: number
         default: 1
+      integration-shards:
+        description: Parallel integration jobs; each receives CI_SHARD_INDEX and CI_SHARD_TOTAL.
+        type: number
+        default: 1
 
 permissions:
   contents: read
@@ -92,19 +96,25 @@ jobs:
     timeout-minutes: 30
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
-      shards: ${{ steps.shards.outputs.shards }}
+      shards: ${{ steps.shards.outputs.app }}
+      integration-shards: ${{ steps.shards.outputs.integration }}
     steps:
       - *check-package-manager
-      - name: Plan the app shards
+      - name: Plan the shards
         id: shards
         env:
-          SHARDS: ${{ inputs.app-shards }}
+          APP_SHARDS: ${{ inputs.app-shards }}
+          INTEGRATION_SHARDS: ${{ inputs.integration-shards }}
         run: |
-          if [[ ! "$SHARDS" =~ ^[1-9][0-9]?$ ]]; then
-            printf '::error::app-shards must be a whole number from 1 to 99, not %s.\n' "$SHARDS"
-            exit 1
-          fi
-          printf 'shards=[%s]\n' "$(seq -s , 1 "$SHARDS")" >> "$GITHUB_OUTPUT"
+          plan() {
+            if [[ ! "$2" =~ ^[1-9][0-9]?$ ]]; then
+              printf '::error::%s-shards must be a whole number from 1 to 99, not %s.\n' "$1" "$2"
+              exit 1
+            fi
+            printf '%s=[%s]\n' "$1" "$(seq -s , 1 "$2")" >> "$GITHUB_OUTPUT"
+          }
+          plan app "$APP_SHARDS"
+          plan integration "$INTEGRATION_SHARDS"
       - *checkout
       # Before the Node packages, so that hashing the project files does not walk node_modules.
       - &nuget-cache
@@ -190,9 +200,17 @@ jobs:
           retention-days: 7
 
   integration:
+    name: integration
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        # An empty value for a single shard keeps the shard number out of the job's name.
+        shard: >-
+          ${{ inputs.integration-shards > 1 && fromJSON(needs.build.outputs.integration-shards)
+          || fromJSON('[""]') }}
     steps:
       - *checkout
       - *restore-nuget
@@ -206,6 +224,8 @@ jobs:
       - name: Test with containers on Docker
         env:
           CI_REPORTS_DIR: ${{ runner.temp }}/reports
+          CI_SHARD_INDEX: ${{ matrix.shard || 1 }}
+          CI_SHARD_TOTAL: ${{ inputs.integration-shards }}
         run: '"$PACKAGE_MANAGER" run test:integration'
       - *upload-reports
 
