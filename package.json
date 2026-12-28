@@ -1,0 +1,11 @@
+{
+  "name": "integration-shards-trial",
+  "private": true,
+  "scripts": {
+    "verify": "echo verify",
+    "build": "echo build",
+    "test": "echo test",
+    "test:integration": "sh trial/shard.sh integration",
+    "test:app": "sh trial/shard.sh app"
+  }
+}

@@ -1,0 +1,12 @@
+name: 'trial: zero'
+on:
+  pull_request:
+    branches: [scratch/integration-shards-base]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@73a7def9cd496b1f9bce09b47ecf2f18c4bc7c2f
+    with:
+      integration-shards: 0
