@@ -19,8 +19,9 @@ of them. Nothing merges automatically.
   keeps open in each repository.
 - **Our own workflows** (`oxface/workflows`) skip the wait: a new release is proposed on the next Monday. The pin needs
   its version comment (`@<sha> # vX.Y.Z`); Renovate never updates a bare SHA.
-- **Node.js** updates within a major version skip the wait too and arrive on the next Monday. Node.js security releases
-  have no Dependabot alert, so they would otherwise wait like any other release. A new major waits 30 days.
+- **Node.js** updates within a major version, in `.node-version` and `package.json`, skip the wait too and arrive on the
+  next Monday. Node.js security releases have no Dependabot alert, so they would otherwise wait like any other release.
+  A new major waits 30 days.
 - **Commit messages** are `chore(deps): update ...`, so they pass the conventional-commit checks.
 - **Security fixes** come from GitHub's Dependabot alerts. Renovate opens them at once: no schedule, no release age,
   no pull request limit ([what they need and don't cover](#security-and-urgent-fixes)).
