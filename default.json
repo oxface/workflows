@@ -40,6 +40,12 @@
       "minimumReleaseAge": "30 days"
     },
     {
+      "description": "Node.js security releases have no GitHub alert that would let them skip the wait, so no update within a major waits.",
+      "matchDatasources": ["node-version"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "minimumReleaseAge": null
+    },
+    {
       "description": "Actions and reusable workflows wait 30 days after release, whatever the update type.",
       "matchManagers": ["github-actions"],
       "matchDepTypes": ["action", "workflow"],
