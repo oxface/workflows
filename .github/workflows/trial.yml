@@ -12,10 +12,3 @@ jobs:
     uses: oxface/workflows/.github/workflows/ci.yml@ef99e4d168eb450743d21e1143122384032c30a8
     with:
       package-manager: npm
-  before:
-    uses: oxface/workflows/.github/workflows/ci.yml@4dece43f960787718eb86ba5d35ff22981140ac1
-  skipped-action:
-    runs-on: ubuntu-latest
-    steps:
-      - if: false
-        uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
