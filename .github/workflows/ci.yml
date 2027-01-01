@@ -84,10 +84,84 @@ jobs:
         uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # A pull request's commits, or the commits of a push. Uses the repository's
-      # commitlint.config.mjs when it has one, otherwise @commitlint/config-conventional.
+      # A repository that has commitlint checks with that version, because a newer configuration can
+      # have rules that another version does not know. npm and pnpm link the command here when
+      # the root has `@commitlint/cli` or `commitlint`. npm also does so for a workspace member.
+      # The commits come from the same API calls as in the action below: the first 100 of a pull
+      # request or a push, merge commits included. Only this step gets the token. It runs no
+      # code of the repository.
+      - name: List the commits for the repository's commitlint
+        id: commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! -e node_modules/.bin/commitlint ]]; then
+            echo "This repository has no commitlint of its own."
+            exit 0
+          fi
+          event() { jq "$@" "$GITHUB_EVENT_PATH"; }
+          commits="$RUNNER_TEMP/commits.json"
+          before=$(event -r '.before // empty')
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            event '[.merge_group | {sha: .head_sha, message: .head_commit.message}]' > "$commits"
+          elif [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_EVENT_NAME" == pull_request_target ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$(event .pull_request.number)/commits?per_page=100" \
+              --jq 'map({sha, message: .commit.message})' > "$commits"
+          elif event -e .commits > /dev/null && [[ ! "$before" =~ ^0+$ ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$before...$(event -r .after)?per_page=100" \
+              --jq '.commits | map({sha, message: .commit.message})' > "$commits"
+          else
+            # The first push of a branch has no commit before it. Other events have no commits.
+            event '.commits // [] | map({sha: .id, message})' > "$commits"
+          fi
+          echo "own-commitlint=true" >> "$GITHUB_OUTPUT"
+      # commitlint prints the messages, so the runner must not read its output as workflow commands.
       - name: Check commit messages
-        uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+        if: steps.commits.outputs.own-commitlint == 'true'
+        run: |
+          config=(--extends @commitlint/config-conventional)
+          if [[ -e commitlint.config.mjs ]]; then config=(--config commitlint.config.mjs); fi
+          commits="$RUNNER_TEMP/commits.json"
+          count=$(jq length "$commits")
+          failed=()
+          resume=$(cat /proc/sys/kernel/random/uuid)
+          echo "::stop-commands::$resume"
+          node_modules/.bin/commitlint --version
+          for ((i = 0; i < count; i++)); do
+            sha=$(jq -r ".[$i].sha" "$commits")
+            echo "Commit $sha"
+            jq -j ".[$i].message" "$commits" | node_modules/.bin/commitlint "${config[@]}" || failed+=("$sha")
+          done
+          echo "::$resume::"
+          if (( ${#failed[@]} > 0 )); then
+            echo "::error::commitlint failed for ${#failed[@]} of $count commits: ${failed[*]}"
+            exit 1
+          fi
+          echo "commitlint passed for $count commits."
+      # wagoid/commitlint-github-action v6.2.1 with its default inputs, for the other repositories.
+      # Not with `uses`: the runner pulls the image of an action at the start of the job, also when
+      # its step is skipped. Renovate does not update this image. It does update the same action in
+      # repository-checks.yml, so change both together. The pull has three attempts, like the
+      # runner's own.
+      - name: Check commit messages with the default commitlint
+        if: steps.commits.outputs.own-commitlint != 'true'
+        env:
+          IMAGE: wagoid/commitlint-github-action:6.2.1@sha256:86a04e0a99128551a7555c269d2b675c3c85f61358cf7dd558f6b873b66f561a
+          INPUT_CONFIGFILE: ./commitlint.config.mjs
+          INPUT_HELPURL: https://github.com/conventional-changelog/commitlint/#what-is-commitlint
+          INPUT_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if docker pull --quiet "$IMAGE"; then break; fi
+            if (( attempt == 3 )); then
+              echo "::error::The commitlint image could not be pulled in three attempts."
+              exit 1
+            fi
+            sleep $(( RANDOM % 10 + 1 ))
+          done
+          mapfile -t names < <(compgen -e GITHUB_; compgen -e INPUT_)
+          docker run --rm --env CI "${names[@]/#/--env=}" --workdir "$GITHUB_WORKSPACE" \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" --volume "$RUNNER_TEMP:$RUNNER_TEMP" "$IMAGE"
       - name: Verify formatting, lint and repository rules
         run: '"$PACKAGE_MANAGER" run verify'
 
