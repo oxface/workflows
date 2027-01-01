@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.0.0](https://github.com/oxface/workflows/compare/v2.1.1...v3.0.0) (2027-01-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* A repository that has its own commitlint needs version 19 or newer and installs every package that its commitlint configuration names. Without a `commitlint.config.mjs` it installs `@commitlint/config-conventional`. Repositories without their own commitlint change nothing.
+
+### Features
+
+* propose Node.js updates within a major without the wait ([6dc3371](https://github.com/oxface/workflows/commit/6dc337179c16bd5f55c56dfa7c03ea635ed0ca9a))
+
+
+### Bug Fixes
+
+* check commit messages with the repository's own commitlint ([a2054aa](https://github.com/oxface/workflows/commit/a2054aa5831ca2e7160f48d183148897e51a8f8e))
+
 ## [2.1.1](https://github.com/oxface/workflows/compare/v2.1.0...v2.1.1) (2026-12-28)
 
 
