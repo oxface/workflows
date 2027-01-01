@@ -335,10 +335,23 @@ ci / system tests (3)
 - [`action-semantic-pull-request`](https://github.com/amannn/action-semantic-pull-request) checks the
   title of a pull request. A repository can
   [use the title as the message of a squash merge](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/configuring-commit-squashing-for-pull-requests).
-- [`commitlint-github-action`](https://github.com/wagoid/commitlint-github-action) checks the commits of
-  a pull request, and on `main` the commits of the push.
+- [commitlint](https://commitlint.js.org/) checks the commits of a pull request, and on `main` the
+  commits of the push. It reads the first 100, merge commits included. By default it passes the
+  messages that Git and GitHub write for merges and reverts.
 
 An edit of the title starts no run. After you correct a title, rerun `checks`: it reads the current one.
+
+**Which commitlint runs.** When `node_modules/.bin/commitlint` exists after the install, the workflow runs
+it and downloads no other version. That is the case when the root `package.json` has `@commitlint/cli` or
+`commitlint`. With npm workspaces it is also the case when only a member has one of them, because npm puts
+the command in the root. Otherwise the workflow runs commitlint 19 from the image of
+[`commitlint-github-action`](https://github.com/wagoid/commitlint-github-action) 6.2.1, which brings the usual
+shared configurations.
+
+- Install `@commitlint/cli` together with any configuration package, in the same version. commitlint 19
+  fails on a configuration with newer rules, such as `@commitlint/config-conventional` 21.3.0.
+- With your own commitlint, use version 19 or newer, and install every configuration and plugin that
+  your configuration names. Without a `commitlint.config.mjs`, install `@commitlint/config-conventional`.
 
 commitlint reads `commitlint.config.mjs` in the root and uses
 [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional)
@@ -428,6 +441,18 @@ together. That pull request already runs the new version, so its `ci / required`
 A new major version means that a caller must change something. Its
 [release notes](https://github.com/oxface/workflows/releases) say what, and the
 [README](../README.md#releases) says what counts as such a change.
+
+### From 2.x to 3.0.0
+
+The commit messages are checked with the repository's own commitlint when it has one
+([how the workflow decides](#commit-messages-and-pull-request-titles)). A caller without one changes only the
+pin. So does a caller with one, unless one of these applies:
+
+| The repository's own commitlint | What the repository changes |
+| --- | --- |
+| Its configuration names a package that is not installed, which the old check brought | It installs that package |
+| It has no `commitlint.config.mjs`, and `@commitlint/config-conventional` is not installed | It installs that package, in the version of its commitlint |
+| It is older than 19 | It updates commitlint to 19 or newer |
 
 ### From 1.0.0 to 2.0.0
 
