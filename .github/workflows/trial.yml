@@ -1,0 +1,14 @@
+name: 'trial: none'
+on:
+  pull_request:
+    branches: [scratch/commitlint-base]
+  push:
+    branches: ['scratch/commitlint-none']
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  ci:
+    uses: oxface/workflows/.github/workflows/ci.yml@f8eca921f47799cd4d7c01b53438993b99cdbb14
+    with:
+      package-manager: npm
