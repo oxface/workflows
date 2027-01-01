@@ -1,0 +1,1 @@
+{"name":"commitlint-trial","private":true,"type":"module","scripts":{"verify":"echo verify","build":"echo build","test":"echo test","test:integration":"echo i","test:app":"echo a"},"devDependencies":{"@commitlint/cli":"21.3.0","@commitlint/config-conventional":"21.3.0"}}
